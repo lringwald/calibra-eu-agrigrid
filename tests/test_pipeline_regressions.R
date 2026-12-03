@@ -62,7 +62,7 @@ cat("PASS [1] write_cog_raster atomic .aux.xml & verify_raster_vs_table index fa
 reset_geo_io_registry()
 tmp_big_cog <- tempfile(fileext = ".tif")
 tmp_bad_crs <- tempfile(fileext = ".tif")
-tmp_no_crs  <- tempfile(fileext = ".tif")
+tmp_no_crs <- tempfile(fileext = ".tif")
 tmp_plain_b <- tempfile(fileext = ".tif")
 tmp_ovr_ext <- paste0(tmp_big_cog, ".ovr")
 on.exit(unlink(c(tmp_big_cog, tmp_ovr_ext, tmp_bad_crs, tmp_no_crs, tmp_plain_b), force = TRUE), add = TRUE)
@@ -74,12 +74,12 @@ s_big <- c(r_big, r_big2)
 names(s_big) <- c("area_ha", "forage_dm_t")
 write_cog_raster(
   s_big, tmp_big_cog,
-  datatype            = "FLT4S",
-  nodata              = -9999,
+  datatype = "FLT4S",
+  nodata = -9999,
   overview_resampling = "AVERAGE",
-  blocksize           = 256L,
-  predictor           = "2",
-  band_units          = c("ha", "t DM/yr")
+  blocksize = 256L,
+  predictor = "2",
+  band_units = c("ha", "t DM/yr")
 )
 desc_big <- terra::describe(tmp_big_cog)
 stopifnot(
@@ -136,17 +136,35 @@ stopifnot(
 ## Reject wrong CRS / missing CRS in read_geo_raster
 r_wgs <- terra::rast(nrows = 4, ncols = 4, xmin = 10, xmax = 14, ymin = 46, ymax = 50, crs = "EPSG:4326", vals = 1)
 terra::writeRaster(r_wgs, tmp_bad_crs, overwrite = TRUE)
-err_crs <- tryCatch({ read_geo_raster(tmp_bad_crs, expected_crs = "EPSG:3035"); FALSE }, error = function(e) TRUE)
+err_crs <- tryCatch(
+  {
+    read_geo_raster(tmp_bad_crs, expected_crs = "EPSG:3035")
+    FALSE
+  },
+  error = function(e) TRUE
+)
 stopifnot(isTRUE(err_crs))
 
 r_nil <- terra::rast(nrows = 4, ncols = 4, xmin = 4000000, xmax = 4004000, ymin = 2000000, ymax = 2004000, crs = "", vals = 1)
 terra::writeRaster(r_nil, tmp_no_crs, overwrite = TRUE)
-err_nil <- tryCatch({ read_geo_raster(tmp_no_crs, expected_crs = "EPSG:3035"); FALSE }, error = function(e) TRUE)
+err_nil <- tryCatch(
+  {
+    read_geo_raster(tmp_no_crs, expected_crs = "EPSG:3035")
+    FALSE
+  },
+  error = function(e) TRUE
+)
 stopifnot(isTRUE(err_nil))
 
 ## verify_cog_readback rejects plain GTiff without COG layout / overviews
 terra::writeRaster(r_big, tmp_plain_b, overwrite = TRUE)
-err_rb <- tryCatch({ verify_cog_readback(tmp_plain_b, r_big, datatype = "FLT4S", nodata = -9999, blocksize = 256L); FALSE }, error = function(e) TRUE)
+err_rb <- tryCatch(
+  {
+    verify_cog_readback(tmp_plain_b, r_big, datatype = "FLT4S", nodata = -9999, blocksize = 256L)
+    FALSE
+  },
+  error = function(e) TRUE
+)
 stopifnot(isTRUE(err_rb))
 cat("PASS [1b] Geospatial I/O read/write contracts, internal overviews <= 256, unit round-trip & read-back guards\n")
 
@@ -163,7 +181,8 @@ cat("PASS [2] vectorized test_yield_ordering tolerance & violation detection\n")
 
 ## 3. Stage 07 active-cell filtering + M1.rf..M5.ir monotonicity clamp + fallback recording
 e07 <- new.env(parent = globalenv())
-e07$curr_nuts0 <- "AT"; e07$curr_year <- "2000"
+e07$curr_nuts0 <- "AT"
+e07$curr_year <- "2000"
 e07$curr_fallbacks <- list()
 e07$extra_vars <- c("n_fert_kg_ha", "irri_water_mm", "soc_t_c_ha", "soc_flux_t_c_ha_yr")
 e07$crosswalk_vars <- c("soc_t_c_ha", "soc_flux_t_c_ha_yr")
@@ -208,7 +227,8 @@ r_ir <- terra::rast(nrows = 3, ncols = 3, xmin = 4500000, xmax = 4503000, ymin =
 terra::writeRaster(r_ir, tmp_ir_rast, overwrite = TRUE)
 e10 <- new.env(parent = globalenv())
 e10$irri_raster_path <- tmp_ir_rast
-e10$INPUT_DIR <- "input"; e10$SHARED_INPUT_DIR <- "input"
+e10$INPUT_DIR <- "input"
+e10$SHARED_INPUT_DIR <- "input"
 e10$curr_year <- "2000"
 e10$temp_eea <- NULL
 g_ir <- make_grid_id_1km(c(4500000, 4501000, 4502000), c(2802000, 2802000, 2802000))
@@ -242,7 +262,9 @@ e11$targets_area <- dplyr::tibble(crop_code = "Whea", target_area_km2 = 0.7)
 e11$ds_targets <- data.frame(year = "2000", crop_code = "Whea", target_area_km2 = 0.7, stringsAsFactors = FALSE)
 e11$scale_vars <- c("n_fert_kg_ha", "irri_water_mm", "soc_flux_t_c_ha_yr")
 e11$extra_vars <- c(e11$scale_vars, "soc_t_c_ha")
-e11$curr_nuts0 <- "NL"; e11$curr_year <- "2000"; e11$country_label <- "Netherlands"
+e11$curr_nuts0 <- "NL"
+e11$curr_year <- "2000"
+e11$country_label <- "Netherlands"
 sys.source("./codes/11_production_matching.R", envir = e11)
 prod_t <- sum(e11$final_alloc[crop_code == "Whea"]$area_km2 * 100 * e11$final_alloc[crop_code == "Whea"]$yield_t_ha)
 stopifnot(abs(prod_t - 350) < 1e-6, abs(sum(e11$final_alloc$area_km2) - 1.0) < 1e-12)
@@ -262,7 +284,8 @@ e12$EXPORT_CROPLAND_100M_PER_CROP <- FALSE
 e12$OUTPUT_RESOLUTION <- c("1km", "100m")
 e12$cropland_layer_catalogue_csv <- "./codes/support/dictionaries/cropland_layer_catalogue.csv"
 e12$lum_crop_classes <- load_lookup_csv("codes/support/dictionaries/lum_crop_classes.csv")
-e12$curr_nuts0 <- "AT"; e12$curr_year <- "2000"
+e12$curr_nuts0 <- "AT"
+e12$curr_year <- "2000"
 e12$temp_eea <- NULL
 xs12 <- c(4500000, 4501000)
 ys12 <- c(2800000, 2800000)
@@ -305,15 +328,19 @@ writeLines("x", file.path(tmp_ir_dir, "irrigation_Bonn", "Total_IR_A_2010.tif"))
 writeLines("x", file.path(tmp_ir_dir, "irrigation_Bonn", "Total_IR_A_2018.tif"))
 on.exit(unlink(c(tmp_aq, tmp_ir_dir), recursive = TRUE, force = TRUE), add = TRUE)
 
-res_yrs <- list(); aq_yrs <- list()
+res_yrs <- list()
+aq_yrs <- list()
 for (yr in c("2000", "2010", "2018")) {
   e08 <- new.env(parent = globalenv())
-  e08$INPUT_DIR <- "input"; e08$SHARED_INPUT_DIR <- "input"
+  e08$INPUT_DIR <- "input"
+  e08$SHARED_INPUT_DIR <- "input"
   e08$faostat_raw_dir <- "input/targets/pasture/faostat_raw"
   e08$faostat_crop_targets_path <- "input/targets/faostat_avg_1998_2002.rds"
   e08$aquastat_irri_path <- tmp_aq
   e08$GLOBIOM_targets <- FALSE
-  e08$curr_nuts0 <- "DE"; e08$curr_year <- yr; e08$faostat_country <- "Germany"
+  e08$curr_nuts0 <- "DE"
+  e08$curr_year <- yr
+  e08$faostat_country <- "Germany"
   e08$crop_mapping <- data.table(CAPRI = "SWHE", FAO = "Wheat", GLOBIOM = "Whea")
   e08$aquastat_crosswalk <- data.table(aquastat_item = "Wheat", crop_code = "Whea", mapping_tier = "direct")
   e08$final_yields <- data.table(grid_id = "g1", crop_code = "Whea", yield_t_ha = 6.0)
@@ -322,7 +349,7 @@ for (yr in c("2000", "2010", "2018")) {
   e08$col_sums_temp <- data.table(Whea = 100, OthAgr = 0)
   sys.source("./codes/08_prepare_targets.R", envir = e08)
   res_yrs[[yr]] <- e08$targets_area$target_area_km2[1]
-  aq_yrs[[yr]]  <- e08$targets_irri$target_irri_km2[1]
+  aq_yrs[[yr]] <- e08$targets_irri$target_irri_km2[1]
 }
 stopifnot(res_yrs[["2000"]] != res_yrs[["2010"]], res_yrs[["2010"]] != res_yrs[["2018"]], res_yrs[["2018"]] > 0)
 stopifnot(abs(aq_yrs[["2000"]] - 400) < 1e-6, abs(aq_yrs[["2010"]] - 500) < 1e-6, abs(aq_yrs[["2018"]] - 600) < 1e-6)
@@ -339,10 +366,13 @@ cat("PASS [7] year-matched Stage 08 (FAOSTAT 2000/2010/2018 + +/-5y AQUASTAT) & 
 tag_e2e <- sprintf("test_reg_e2e_%d", Sys.getpid())
 out_e2e <- file.path("output", tag_e2e)
 tmp_pq_xwalk <- tempfile(fileext = ".parquet")
-on.exit({
-  unlink(out_e2e, recursive = TRUE, force = TRUE)
-  unlink(tmp_pq_xwalk, force = TRUE)
-}, add = TRUE)
+on.exit(
+  {
+    unlink(out_e2e, recursive = TRUE, force = TRUE)
+    unlink(tmp_pq_xwalk, force = TRUE)
+  },
+  add = TRUE
+)
 
 for (sub in c("", "aggregated", "simu_res", "country_res", "raster_res/1km", "raster_res/100m", "plot", "report")) {
   dir.create(file.path(out_e2e, sub), recursive = TRUE, showWarnings = FALSE)
@@ -406,18 +436,22 @@ ep_mt$lum_file <- tmp_lum_mt
 ep_mt$curr_grid <- data.table(grid_id = g_p[1], x_laea_m = 4500000, y_laea_m = 2800000, simu_id = "101", nuts2_id = "MT00")
 ep_mt$lum_grass_map <- 15:25
 ep_mt$OUTPUT_RESOLUTION <- c("1km", "100m")
-ep_mt$curr_nuts0 <- "MT"; ep_mt$curr_year <- "2018"
-ep_mt$curr_fallbacks <- list(); ep_mt$curr_ledger <- list()
+ep_mt$curr_nuts0 <- "MT"
+ep_mt$curr_year <- "2018"
+ep_mt$curr_fallbacks <- list()
+ep_mt$curr_ledger <- list()
 sys.source("./codes/pasture/p05_prepare_pasture_startmap.R", envir = ep_mt)
-stopifnot(isTRUE(ep_mt$skip_zero_pasture),
-          length(ep_mt$curr_fallbacks) == 1L,
-          identical(ep_mt$curr_fallbacks[[1L]]$kind, "excluded_country_zero_pasture_lum"))
+stopifnot(
+  isTRUE(ep_mt$skip_zero_pasture),
+  length(ep_mt$curr_fallbacks) == 1L,
+  identical(ep_mt$curr_fallbacks[[1L]]$kind, "excluded_country_zero_pasture_lum")
+)
 
 for (k in seq_len(nrow(ep$country_grid))) {
   ep$curr_nuts0 <- ep$country_grid$nuts0_id[k]
-  ep$curr_year  <- ep$country_grid$year[k]
+  ep$curr_year <- ep$country_grid$year[k]
   ep$country_label <- ep$country_grid$country_label[k]
-  ep$lum_file   <- sprintf("ibiom_LUM_europe_100m_%s.tif", ep$curr_year)
+  ep$lum_file <- sprintf("ibiom_LUM_europe_100m_%s.tif", ep$curr_year)
   ep$curr_ledger <- list()
   ep$curr_fallbacks <- list()
   ep$res_file <- pasture_country_rds_path(tag_e2e, ep$curr_nuts0, ep$curr_year)
@@ -445,7 +479,7 @@ for (k in seq_len(nrow(ep$country_grid))) {
     species = c("dairy_cattle", "non_dairy_cattle", "sheep", "goats"),
     heads = c(40, 30, 20, 10), lsu = c(40, 24, 2, 1), lsu_per_head = c(1.0, 0.8, 0.1, 0.1),
     milk_t = c(240, 0, 1, 0.5), meat_t = c(2, 4, 0.4, 0.2),
-    milk_t_head = c(6, 0, 0.05, 0.05), meat_t_head = c(0.05, 4/30, 0.02, 0.02),
+    milk_t_head = c(6, 0, 0.05, 0.05), meat_t_head = c(0.05, 4 / 30, 0.02, 0.02),
     ch4_enteric_t_head = 0.05, ch4_manure_mgt_t_head = 0.01,
     n2o_manure_mgt_dir_t_head = 0.001, n2o_manure_mgt_ind_t_head = 0.0002,
     n2o_pasture_prp_dir_t_head = 0.001, n2o_pasture_prp_ind_t_head = 0.0002,
@@ -459,7 +493,7 @@ for (k in seq_len(nrow(ep$country_grid))) {
   )
   ep$curr_eurostat_lsk <- data.table(
     nuts2_id = c("AT11", "AT12", "AT11", "AT12"),
-    species  = c("dairy_cattle", "dairy_cattle", "non_dairy_cattle", "non_dairy_cattle"),
+    species = c("dairy_cattle", "dairy_cattle", "non_dairy_cattle", "non_dairy_cattle"),
     heads_fss = c(30, 10, 10, 20)
   )
   ep$curr_eurostat_milk <- if (k == 1L) {
@@ -467,9 +501,11 @@ for (k in seq_len(nrow(ep$country_grid))) {
   } else {
     data.table(nuts2_id = character(), milk_cow_t_eurostat = numeric())
   }
-  ep$curr_eurostat_mfa  <- data.table(mfa_grazed_biomass_dm_t = 300, mfa_fodder_crops_dm_t = 100)
-  for (st in c("p07_load_epic_grass.R", "p09_livestock_disaggregation.R",
-               "p10_milk_meat_production.R", "p11_emissions_accounting.R", "p12_country_outputs.R")) {
+  ep$curr_eurostat_mfa <- data.table(mfa_grazed_biomass_dm_t = 300, mfa_fodder_crops_dm_t = 100)
+  for (st in c(
+    "p07_load_epic_grass.R", "p09_livestock_disaggregation.R",
+    "p10_milk_meat_production.R", "p11_emissions_accounting.R", "p12_country_outputs.R"
+  )) {
     sys.source(file.path("./codes/pasture", st), envir = ep)
   }
   stopifnot(
@@ -524,12 +560,16 @@ for (yr_chk in c("2000", "2018")) {
 ## Also verify empty 0-col irri_summary multi-year Cropland 16_run_report
 c_agg <- list(
   run_id = tag_e2e,
-  crop_summary = dplyr::tibble(nuts0_id = c("AT", "AT"), year = c("2000", "2018"), crop_code = c("Whea", "Whea"),
-                               target_area_km2 = c(1, 1.2), final_area_km2 = c(1, 1.2), target_prod_kt = c(5, 6), final_prod_kt = c(5, 6), adj_factor = c(1, 1)),
-  final_alloc = data.table(nuts0_id = c("AT", "AT"), year = c("2000", "2018"), grid_id = c("1kmE4500N2800", "1kmE4500N2800"),
-                           x_laea_m = c(4500000, 4500000), y_laea_m = c(2800000, 2800000), crop_code = c("Whea", "Whea"),
-                           mgmt_class = c("M1.rf", "M1.rf"), area_km2 = c(1, 1.2), yield_t_ha = c(5, 5),
-                           n_fert_kg_ha = c(80, 80), irri_water_mm = c(0, 0), soc_t_c_ha = c(30, 30), soc_flux_t_c_ha_yr = c(0.1, 0.1)),
+  crop_summary = dplyr::tibble(
+    nuts0_id = c("AT", "AT"), year = c("2000", "2018"), crop_code = c("Whea", "Whea"),
+    target_area_km2 = c(1, 1.2), final_area_km2 = c(1, 1.2), target_prod_kt = c(5, 6), final_prod_kt = c(5, 6), adj_factor = c(1, 1)
+  ),
+  final_alloc = data.table(
+    nuts0_id = c("AT", "AT"), year = c("2000", "2018"), grid_id = c("1kmE4500N2800", "1kmE4500N2800"),
+    x_laea_m = c(4500000, 4500000), y_laea_m = c(2800000, 2800000), crop_code = c("Whea", "Whea"),
+    mgmt_class = c("M1.rf", "M1.rf"), area_km2 = c(1, 1.2), yield_t_ha = c(5, 5),
+    n_fert_kg_ha = c(80, 80), irri_water_mm = c(0, 0), soc_t_c_ha = c(30, 30), soc_flux_t_c_ha_yr = c(0.1, 0.1)
+  ),
   irri_summary = dplyr::tibble(),
   country_diag = data.table(nuts0_id = c("AT", "AT"), year = c("2000", "2018"), raster_table_max_rel_diff = c(NA_real_, NA_real_), prior_kl_div = c(0.1, 0.1))
 )
@@ -549,12 +589,12 @@ td_atomic <- tempfile("test_atomic_")
 dir.create(td_atomic, recursive = TRUE, showWarnings = FALSE)
 on.exit(unlink(td_atomic, recursive = TRUE, force = TRUE), add = TRUE)
 
-ro_csv   <- file.path(td_atomic, "perf.csv")
-ro_png   <- file.path(td_atomic, "plot.png")
-ro_rds   <- file.path(td_atomic, "bundle.rds")
-ro_pq    <- file.path(td_atomic, "tbl.parquet")
-ro_txt   <- file.path(td_atomic, "report.txt")
-ro_copy  <- file.path(td_atomic, "cat.csv")
+ro_csv <- file.path(td_atomic, "perf.csv")
+ro_png <- file.path(td_atomic, "plot.png")
+ro_rds <- file.path(td_atomic, "bundle.rds")
+ro_pq <- file.path(td_atomic, "tbl.parquet")
+ro_txt <- file.path(td_atomic, "report.txt")
+ro_copy <- file.path(td_atomic, "cat.csv")
 src_copy <- file.path(td_atomic, "src_cat.csv")
 writeLines(c("new_col", "42"), src_copy)
 ro_paths <- c(ro_csv, ro_png, ro_rds, ro_pq, ro_txt, ro_copy)
@@ -565,7 +605,8 @@ dt_new <- data.table::data.table(a = 1:2, b = c("x", "y"))
 write_csv_atomic(dt_new, ro_csv)
 stopifnot(identical(data.table::fread(ro_csv)$a, 1:2))
 
-p_mini <- ggplot2::ggplot(data.frame(x = 1:2, y = 1:2), ggplot2::aes(x, y)) + ggplot2::geom_point()
+p_mini <- ggplot2::ggplot(data.frame(x = 1:2, y = 1:2), ggplot2::aes(x, y)) +
+  ggplot2::geom_point()
 ggsave_atomic(ro_png, p_mini, width = 2, height = 2, dpi = 72)
 stopifnot(file.info(ro_png)$size > 100L)
 
@@ -609,8 +650,8 @@ dt_hier_crop <- data.table(
   x_laea_m = c(4500000, 4500000, 4500000, 4501000, 4501000, 4500000, 4502000),
   y_laea_m = c(2800000, 2800000, 2800000, 2800000, 2800000, 2800000, 2800000),
   mgmt_class = c("M1.rf", "M5.ir", "M1.rf", "M1.rf", "OthAgr", "M1.rf", "M1.rf"),
-  crop_code  = c("Whea",  "Whea",  "Barl",  "Barl",  "OthAgr", "M1.rf_TOTAL", "Whea"),
-  area_ha    = c(10, 5, 20, 15, 25, 999, NA_real_)
+  crop_code = c("Whea", "Whea", "Barl", "Barl", "OthAgr", "M1.rf_TOTAL", "Whea"),
+  area_ha = c(10, 5, 20, 15, 25, 999, NA_real_)
 )
 hc <- build_dual_hierarchy_dt(
   dt_hier_crop,
@@ -640,8 +681,8 @@ dt_hier_lsk <- data.table(
   x_laea_m = c(4500000, 4500000, 4501000, 4502000),
   y_laea_m = c(2800000, 2800000, 2800000, 2800000),
   system_id = c("LUM15", "LUM15", "LUM19", "LUM15"),
-  species   = c("dairy_cattle", "sheep", "dairy_cattle", "sheep"),
-  lsu       = c(12.5, 2.5, 20.0, NA_real_)
+  species = c("dairy_cattle", "sheep", "dairy_cattle", "sheep"),
+  lsu = c(12.5, 2.5, 20.0, NA_real_)
 )
 hl <- build_dual_hierarchy_dt(
   dt_hier_lsk,
@@ -688,7 +729,9 @@ if (file.exists(fa_path)) {
 }
 
 e09_bad <- new.env(parent = globalenv())
-e09_bad$curr_nuts0 <- "BG"; e09_bad$curr_year <- "2000"; e09_bad$curr_fallbacks <- list()
+e09_bad$curr_nuts0 <- "BG"
+e09_bad$curr_year <- "2000"
+e09_bad$curr_fallbacks <- list()
 e09_bad$temp_pasture <- data.table(grid_id = "g1", x_laea_m = 4500000, y_laea_m = 2800000, simu_id = "1", nuts2_id = "BG31", lum_class = 15L, forage_dm_t = 100)
 e09_bad$curr_accounts <- data.table(
   species = c("dairy_cattle", "non_dairy_cattle", "sheep", "goats"),
@@ -696,24 +739,33 @@ e09_bad$curr_accounts <- data.table(
   lsu = c(100, 0, 1, 1),
   lsu_per_head = c(1.0, 0.0, 0.1, 0.1)
 )
-err_p09_bad <- tryCatch({ sys.source("./codes/pasture/p09_livestock_disaggregation.R", envir = e09_bad); FALSE }, error = function(e) TRUE)
+err_p09_bad <- tryCatch(
+  {
+    sys.source("./codes/pasture/p09_livestock_disaggregation.R", envir = e09_bad)
+    FALSE
+  },
+  error = function(e) TRUE
+)
 stopifnot(isTRUE(err_p09_bad))
 
 f00_cy <- resolve_input_path("targets/faostat_avg_1998_2002.rds", input_dir = "input", shared_input_dir = "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input")
 qcl_all_cy <- resolve_input_path("targets/pasture/faostat_raw/Production_Crops_Livestock_E_All_Data.zip", input_dir = "input", shared_input_dir = "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input")
 qcl_eur_cy <- resolve_input_path("targets/pasture/faostat_raw/Production_Crops_Livestock_E_Europe.zip", input_dir = "input", shared_input_dir = "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input")
-aq_cy  <- resolve_input_path("targets/AQUASTAT_irri.csv", input_dir = "input", shared_input_dir = "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input")
+aq_cy <- resolve_input_path("targets/AQUASTAT_irri.csv", input_dir = "input", shared_input_dir = "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input")
 qcl_cy <- if (file.exists(qcl_all_cy)) qcl_all_cy else qcl_eur_cy
 if (file.exists(f00_cy) && file.exists(qcl_cy) && file.exists(aq_cy)) {
   cy_area_sums <- numeric()
   for (yr_cy in c("2000", "2010", "2018")) {
     ecy <- new.env(parent = globalenv())
-    ecy$INPUT_DIR <- "input"; ecy$SHARED_INPUT_DIR <- "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input"
+    ecy$INPUT_DIR <- "input"
+    ecy$SHARED_INPUT_DIR <- "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input"
     ecy$faostat_raw_dir <- dirname(qcl_cy)
     ecy$faostat_crop_targets_path <- f00_cy
     ecy$aquastat_irri_path <- aq_cy
     ecy$GLOBIOM_targets <- FALSE
-    ecy$curr_nuts0 <- "CY"; ecy$curr_year <- yr_cy; ecy$faostat_country <- "Cyprus"
+    ecy$curr_nuts0 <- "CY"
+    ecy$curr_year <- yr_cy
+    ecy$faostat_country <- "Cyprus"
     ecy$curr_fallbacks <- list()
     ecy$crop_mapping <- data.table(CAPRI = c("BARL", "SWHE"), FAO = c("Barley", "Wheat"), GLOBIOM = c("Barl", "Whea"))
     ecy$aquastat_crosswalk <- data.table(aquastat_item = "Wheat", crop_code = "Whea", mapping_tier = "direct")
@@ -734,7 +786,9 @@ if (file.exists(f00_cy) && file.exists(qcl_cy) && file.exists(aq_cy)) {
 }
 
 e09_empty <- new.env(parent = globalenv())
-e09_empty$curr_nuts0 <- "CY"; e09_empty$curr_year <- "2018"; e09_empty$curr_fallbacks <- list()
+e09_empty$curr_nuts0 <- "CY"
+e09_empty$curr_year <- "2018"
+e09_empty$curr_fallbacks <- list()
 e09_empty$crop_area <- data.table(grid_id = c("g1", "g2"), area_km2 = c(0.4, 0.6))
 e09_empty$targets_area <- dplyr::tibble(crop_code = character(), target_area_km2 = numeric())
 e09_empty$save_priors <- data.table(grid_id = c("g1", "g2"), OthAgr = c(1.0, 1.0))
@@ -749,7 +803,7 @@ cat("PASS [12] FAOSTAT EK LSU harmonization, p09 guard, fresh Cyprus 2000/2010/2
 dt_leg_cw <- data.table(
   nuts0_id = c("FR", "EL", "DE", "DE", "AT"),
   nuts2_id = c("FR52", "EL11", "DE41", "DE42", "AT11"),
-  species  = rep("dairy_cattle", 5),
+  species = rep("dairy_cattle", 5),
   heads_fss = c(100, 50, 10, 15, 40)
 )
 dt_leg_hm <- harmonize_legacy_nuts2_to_2016(
@@ -770,11 +824,13 @@ stopifnot(
 
 make_p09_cmp_env <- function(gamma_lvl) {
   e <- new.env(parent = globalenv())
-  e$curr_nuts0 <- "AT"; e$curr_year <- "2018"
+  e$curr_nuts0 <- "AT"
+  e$curr_year <- "2018"
   e$USE_EUROSTAT_PRIORS <- TRUE
   e$GAMMA_LEVEL <- gamma_lvl
   e$nuts2_legacy_crosswalk_csv <- "./codes/support/dictionaries/nuts2_legacy_to_2016_crosswalk.csv"
-  e$curr_fallbacks <- list(); e$curr_ledger <- list()
+  e$curr_fallbacks <- list()
+  e$curr_ledger <- list()
   e$temp_pasture <- data.table(
     grid_id     = c("g1", "g2", "g3", "g4"),
     x_laea_m    = c(4500000, 4501000, 4502000, 4503000),
@@ -844,7 +900,9 @@ e14$targets_area <- dplyr::tibble(crop_code = "Whea", target_area_km2 = 0.7)
 e14$ds_targets <- data.frame(year = "2018", crop_code = "Whea", target_area_km2 = 0.7, stringsAsFactors = FALSE)
 e14$scale_vars <- c("n_fert_kg_ha", "irri_water_mm", "soc_flux_t_c_ha_yr")
 e14$extra_vars <- c(e14$scale_vars, "soc_t_c_ha")
-e14$curr_nuts0 <- "DE"; e14$curr_year <- "2018"; e14$country_label <- "Germany"
+e14$curr_nuts0 <- "DE"
+e14$curr_year <- "2018"
+e14$country_label <- "Germany"
 e14$curr_fallbacks <- list()
 sys.source("./codes/11_production_matching.R", envir = e14)
 stopifnot(
@@ -913,10 +971,12 @@ cat("PASS [16] prune_domain_intermediates retains EU TIFFs/Parquets/reports + op
 ## 17. Silent-fallback & contract strictness regressions (legacy milk NUTS2, p09 absent prior, verify_raster_vs_table NA/missing col, 08 zero-yield, CLI --bogus-flag, build_id)
 # 17a: Legacy NUTS2 harmonization on merged DE41+DE42 milk prior + p10 milk prior application
 e10p <- new.env(parent = globalenv())
-e10p$curr_nuts0 <- "DE"; e10p$curr_year <- "2018"
+e10p$curr_nuts0 <- "DE"
+e10p$curr_year <- "2018"
 e10p$USE_EUROSTAT_PRIORS <- TRUE
 e10p$nuts2_legacy_crosswalk_csv <- "./codes/support/dictionaries/nuts2_legacy_to_2016_crosswalk.csv"
-e10p$curr_fallbacks <- list(); e10p$curr_ledger <- list()
+e10p$curr_fallbacks <- list()
+e10p$curr_ledger <- list()
 e10p$alloc_sp <- data.table(
   grid_id   = c("g1", "g2"),
   lum_class = c(15L, 15L),
@@ -931,7 +991,7 @@ e10p$curr_accounts <- data.table(
 )
 e10p$curr_eurostat_lsk <- data.table(
   nuts2_id = c("DE41", "DE42", "DE30"),
-  species  = rep("dairy_cattle", 3L),
+  species = rep("dairy_cattle", 3L),
   heads_fss = c(40, 60, 100)
 )
 e10p$curr_eurostat_milk <- data.table(
@@ -946,10 +1006,12 @@ stopifnot(
 
 # 17b: p09 logs eurostat_nuts2_prior_absent when USE_EUROSTAT_PRIORS=TRUE has 0 Eurostat rows
 e09_abs <- new.env(parent = globalenv())
-e09_abs$curr_nuts0 <- "AT"; e09_abs$curr_year <- "2018"
+e09_abs$curr_nuts0 <- "AT"
+e09_abs$curr_year <- "2018"
 e09_abs$USE_EUROSTAT_PRIORS <- TRUE
 e09_abs$GAMMA_LEVEL <- "nuts0"
-e09_abs$curr_fallbacks <- list(); e09_abs$curr_ledger <- list()
+e09_abs$curr_fallbacks <- list()
+e09_abs$curr_ledger <- list()
 e09_abs$temp_pasture <- data.table(
   grid_id = c("g1", "g2"), x_laea_m = c(4500000, 4501000), y_laea_m = c(2800000, 2800000),
   simu_id = c("1", "2"), nuts2_id = c("AT11", "AT12"), lum_class = c(15L, 15L),
@@ -968,14 +1030,26 @@ dt_ver <- data.table(grid_id = c("g1", "g2"), x_laea_m = c(4500000, 4501000), y_
 tf_ver <- tempfile(fileext = ".tif")
 on.exit(unlink(tf_ver, force = TRUE), add = TRUE)
 rasterize_and_write_cog(dt_ver, value_cols = "a", out_path = tf_ver, x_col = "x_laea_m", y_col = "y_laea_m", res = 1000)
-err_miss_col <- tryCatch({ verify_raster_vs_table(tf_ver, dt_ver, extensive_cols = c("a", "missing_col")); FALSE }, error = function(e) TRUE)
+err_miss_col <- tryCatch(
+  {
+    verify_raster_vs_table(tf_ver, dt_ver, extensive_cols = c("a", "missing_col"))
+    FALSE
+  },
+  error = function(e) TRUE
+)
 stopifnot(isTRUE(err_miss_col))
 tf_na_band <- tempfile(fileext = ".tif")
 on.exit(unlink(tf_na_band, force = TRUE), add = TRUE)
 rasterize_and_write_cog(dt_ver, value_cols = c("a", "b"), out_path = tf_na_band, x_col = "x_laea_m", y_col = "y_laea_m", res = 1000)
 dt_ver_pos <- data.table::copy(dt_ver)
 dt_ver_pos[, b := c(5, 10)]
-err_na_band <- tryCatch({ verify_raster_vs_table(tf_na_band, dt_ver_pos, extensive_cols = c("a", "b")); FALSE }, error = function(e) TRUE)
+err_na_band <- tryCatch(
+  {
+    verify_raster_vs_table(tf_na_band, dt_ver_pos, extensive_cols = c("a", "b"))
+    FALSE
+  },
+  error = function(e) TRUE
+)
 stopifnot(isTRUE(err_na_band))
 
 # 17d: Stage 08 handles sum_yld == 0 with target_zeroed_missing_yield warning & fallback log
@@ -983,8 +1057,11 @@ tf_gt <- tempfile(fileext = ".rds")
 on.exit(unlink(tf_gt, force = TRUE), add = TRUE)
 save_rds_atomic(data.table(nuts_id = c("AT11", "AT11"), crop_code = c("Whea", "Corn"), base_area_ha = c(100, 50), production_t = c(400, 200)), tf_gt)
 e08z <- new.env(parent = globalenv())
-e08z$GLOBIOM_targets <- TRUE; e08z$globiom_target_path <- tf_gt
-e08z$curr_nuts0 <- "AT"; e08z$curr_year <- "2018"; e08z$faostat_country <- "Austria"
+e08z$GLOBIOM_targets <- TRUE
+e08z$globiom_target_path <- tf_gt
+e08z$curr_nuts0 <- "AT"
+e08z$curr_year <- "2018"
+e08z$faostat_country <- "Austria"
 e08z$curr_fallbacks <- list()
 e08z$crop_mapping <- data.table(CAPRI = c("SWHE", "MAIZ"), FAO = c("Wheat", "Maize (corn)"), GLOBIOM = c("Whea", "Corn"))
 e08z$aquastat_crosswalk <- data.table(aquastat_item = "Wheat", crop_code = "Whea", mapping_tier = "direct")
@@ -1006,4 +1083,47 @@ stopifnot(identical(as.integer(st_bogus), 2L))
 bid_out <- system2("sh", c("tools/build_id.sh", "."), stdout = TRUE, stderr = FALSE)
 stopifnot(is.null(attr(bid_out, "status")), length(bid_out) == 1L, grepl("^[0-9a-f]{12}$", bid_out))
 cat("PASS [17] legacy milk NUTS2, p09 absent prior, verify_raster_vs_table strictness, 08 zero-yield, CLI exit 2 & build_id\n")
+
+## 18. Stage 11 keeps unscaled yields (adj_factor = 1.0) & logs fallback when minor crop lacks production target
+e18 <- new.env(parent = globalenv())
+e18$temp_lum <- data.table(grid_id = c("g1", "g2"), lum_class = c(2001L, 2003L), area_km2 = c(0.5, 0.5))
+e18$lum_crop_classes <- load_lookup_csv("codes/support/dictionaries/lum_crop_classes.csv")
+e18$area_alloc <- data.table(
+  grid_id   = c("g1", "g1", "g2", "g2"),
+  crop_code = c("Whea", "Soya", "Whea", "Soya"),
+  area_km2  = c(0.4, 0.1, 0.4, 0.1)
+)
+e18$other_agri_res <- data.table(grid_id = c("g1", "g2"), oth_agr_km2 = c(0, 0))
+e18$crop_area <- data.table(grid_id = c("g1", "g2"), area_km2 = c(0.5, 0.5))
+e18$result_irri <- dplyr::tibble(grid_id = character(), crop_code = character(), irri_area_km2 = numeric())
+e18$final_yields <- data.table(
+  grid_id            = c("g1", "g1", "g2", "g2"),
+  crop_code          = c("Whea", "Soya", "Whea", "Soya"),
+  mgmt_class         = c("M1.rf", "M1.rf", "M3.rf", "M3.rf"),
+  yield_t_ha         = c(4, 2, 6, 3),
+  n_fert_kg_ha       = c(80, 20, 120, 30),
+  irri_water_mm      = c(0, 0, 0, 0),
+  soc_t_c_ha         = c(30, 30, 30, 30),
+  soc_flux_t_c_ha_yr = c(0.1, 0.1, 0.2, 0.2)
+)
+e18$targets_prod <- dplyr::tibble(crop_code = "Whea", target_prod_kt = 0.80)
+e18$targets_area <- dplyr::tibble(crop_code = c("Whea", "Soya"), target_area_km2 = c(0.8, 0.2))
+e18$ds_targets <- data.frame(year = "2018", crop_code = c("Whea", "Soya"), target_area_km2 = c(0.8, 0.2), stringsAsFactors = FALSE)
+e18$scale_vars <- c("n_fert_kg_ha", "irri_water_mm", "soc_flux_t_c_ha_yr")
+e18$extra_vars <- c(e18$scale_vars, "soc_t_c_ha")
+e18$curr_nuts0 <- "NL"; e18$curr_year <- "2018"; e18$country_label <- "Netherlands"
+e18$curr_fallbacks <- list()
+sys.source("./codes/11_production_matching.R", envir = e18)
+soya_sum <- e18$crop_summary[e18$crop_summary$crop_code == "Soya", ]
+soya_expected_kt <- (0.1 * 100 * 2 + 0.1 * 100 * 3) / 1000
+stopifnot(
+  abs(soya_sum$adj_factor - 1.0) < 1e-12,
+  abs(soya_sum$final_prod_kt - soya_expected_kt) < 1e-12,
+  is.na(soya_sum$target_prod_kt),
+  is.na(soya_sum$prod_diff_kt),
+  abs(sum(e18$final_alloc[crop_code != "OthAgr"]$area_km2) - sum(e18$crop_summary$final_area_km2)) < 1e-12,
+  abs(sum(e18$crop_summary$final_area_km2) - 1.0) < 1e-12,
+  "cropland_missing_production_target_unscaled" %in% vapply(e18$curr_fallbacks, `[[`, character(1), "kind")
+)
+cat("PASS [18] Stage 11 unscaled fallback when minor crop lacks production target\n")
 cat("\nALL PIPELINE REGRESSION TESTS PASSED.\n")

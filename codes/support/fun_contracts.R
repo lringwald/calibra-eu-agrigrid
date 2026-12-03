@@ -1080,7 +1080,7 @@ resolve_input_path <- function(rel_path,
   roots <- unique(c(
     if (!is.null(input_dir) && nzchar(input_dir)) input_dir else character(),
     if (!is.null(shared_input_dir) && nzchar(shared_input_dir)) shared_input_dir else character(),
-    path.expand("~/accelerator/mnt/ibiom/Data/preprocessed_data/iBIOM_CropMapping_input")
+    if (identical(input_dir, "input")) path.expand("~/accelerator/mnt/ibiom/Data/preprocessed_data/iBIOM_CropMapping_input") else character()
   ))
   for (rt in roots) {
     cand <- file.path(rt, rel_path)

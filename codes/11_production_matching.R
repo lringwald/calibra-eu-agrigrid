@@ -62,8 +62,8 @@ fy_dt <- data.table::as.data.table(final_yields)
 crop_areas_with_yld <- merge(crop_areas_lum, fy_dt, by = c("grid_id", "mgmt_class", "crop_code"), all.x = TRUE)
 
 if (nrow(crop_areas_with_yld) > 0L) {
-  miss_y <- is.na(crop_areas_with_yld$yield_t_ha) & !is.na(crop_areas_with_yld$area_km2)
-  if (any(miss_y) && nrow(fy_dt) > 0L) {
+  crop_areas_with_yld[, .miss_y := is.na(yield_t_ha) & !is.na(area_km2)]
+  if (any(crop_areas_with_yld$.miss_y) && nrow(fy_dt) > 0L) {
     imp_cols <- intersect(c("yield_t_ha", extra_vars), names(fy_dt))
     mean_cm <- fy_dt[
       !is.na(yield_t_ha),
@@ -87,12 +87,12 @@ if (nrow(crop_areas_with_yld) > 0L) {
     crop_areas_with_yld <- merge(crop_areas_with_yld, mean_cm, by = c("crop_code", "mgmt_class"), all.x = TRUE)
     crop_areas_with_yld <- merge(crop_areas_with_yld, mean_c,  by = "crop_code", all.x = TRUE)
     for (v in imp_cols) {
-      crop_areas_with_yld[miss_y, (v) := data.table::fcoalesce(get(v), get(paste0(".cm_", v)), get(paste0(".c_", v)))]
+      crop_areas_with_yld[.miss_y == TRUE, (v) := data.table::fcoalesce(get(v), get(paste0(".cm_", v)), get(paste0(".c_", v)))]
       crop_areas_with_yld[, c(paste0(".cm_", v), paste0(".c_", v)) := NULL]
     }
 
     ## Re-enforce non-decreasing M1.rf..M5.ir yield ordering on affected (grid_id, crop_code) pairs
-    imp_pairs <- unique(crop_areas_with_yld[miss_y, .(grid_id, crop_code)])
+    imp_pairs <- unique(crop_areas_with_yld[.miss_y == TRUE, .(grid_id, crop_code)])
     mgmt_order <- c("M1.rf", "M2.rf", "M3.rf", "M4.rf", "M5.rf", "M5.ir")
     crop_areas_with_yld[, .mgmt_rank := match(mgmt_class, mgmt_order)]
     data.table::setorder(crop_areas_with_yld, grid_id, crop_code, .mgmt_rank)
@@ -113,10 +113,11 @@ if (nrow(crop_areas_with_yld) > 0L) {
     ]
     crop_areas_with_yld[, .mgmt_rank := NULL]
 
-    imp_km2 <- sum(crop_areas_with_yld$area_km2[miss_y], na.rm = TRUE)
+    n_miss  <- sum(crop_areas_with_yld$.miss_y)
+    imp_km2 <- sum(crop_areas_with_yld$area_km2[crop_areas_with_yld$.miss_y], na.rm = TRUE)
     tot_km2 <- sum(crop_areas_with_yld$area_km2, na.rm = TRUE)
     message(sprintf("  [11_production_matching] Imputed missing EPIC/GLOBIOM yield on %d rows (%.4f km2) from country x crop x mgmt means.",
-                    sum(miss_y), imp_km2))
+                    n_miss, imp_km2))
     if (exists("curr_fallbacks", inherits = TRUE)) {
       curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
         stage          = "11_production_matching",
@@ -124,12 +125,13 @@ if (nrow(crop_areas_with_yld) > 0L) {
         year           = curr_year,
         kind           = "cropland_missing_cell_yield_imputed",
         requested      = "100% cell x crop x mgmt yield coverage in final_yields",
-        used           = sprintf("%d rows (%.4f km2) imputed via country x crop x mgmt mean", sum(miss_y), imp_km2),
+        used           = sprintf("%d rows (%.4f km2) imputed via country x crop x mgmt mean", n_miss, imp_km2),
         affected_share = if (tot_km2 > 0) imp_km2 / tot_km2 else 0,
         reason         = "Allocated cropland cell x mgmt absent from final_yields; imputed to preserve strict area closure"
       )
     }
   }
+  crop_areas_with_yld[, .miss_y := NULL]
 }
 
 current_prod_by_crop <- crop_areas_with_yld[
@@ -143,12 +145,36 @@ target_prod_t <- data.table::as.data.table(targets_prod)[
   , .(crop_code = as.character(crop_code), target_prod_t = as.numeric(target_prod_kt) * 1000)
 ]
 yield_adj_factors_dt <- merge(current_prod_by_crop, target_prod_t, by = "crop_code", all.x = TRUE)
-bad_prod_match <- yield_adj_factors_dt[alloc_area_km2 > 0 & (is.na(target_prod_t) | (target_prod_t > 0 & current_prod_t <= 0))]
+miss_prod_target <- yield_adj_factors_dt[alloc_area_km2 > 0 & is.na(target_prod_t) & current_prod_t > 0]
+if (nrow(miss_prod_target) > 0L) {
+  tot_alloc_km2 <- sum(yield_adj_factors_dt$alloc_area_km2, na.rm = TRUE)
+  miss_km2      <- sum(miss_prod_target$alloc_area_km2, na.rm = TRUE)
+  message(sprintf("  [11_production_matching] Missing production target for %s (%s) crop(s) %s (%.4f km2); keeping unscaled EPIC/GLOBIOM yields (adj_factor = 1.0).",
+                  curr_nuts0, curr_year, paste(miss_prod_target$crop_code, collapse = ", "), miss_km2))
+  if (exists("curr_fallbacks", inherits = TRUE)) {
+    curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+      stage          = "11_production_matching",
+      nuts0_id       = curr_nuts0,
+      year           = curr_year,
+      kind           = "cropland_missing_production_target_unscaled",
+      requested      = sprintf("National production target for %s", paste(miss_prod_target$crop_code, collapse = ", ")),
+      used           = sprintf("Unscaled EPIC/GLOBIOM yields (adj_factor = 1.0) on %.4f km2", miss_km2),
+      affected_share = if (tot_alloc_km2 > 0) miss_km2 / tot_alloc_km2 else 0,
+      reason         = "Source target dataset reports positive harvested area but omits production for these minor crop(s)"
+    )
+  }
+}
+bad_prod_match <- yield_adj_factors_dt[
+  alloc_area_km2 > 0 & (
+    (is.na(target_prod_t) & current_prod_t <= 0) |
+    (!is.na(target_prod_t) & target_prod_t > 0 & current_prod_t <= 0)
+  )
+]
 if (nrow(bad_prod_match) > 0L) {
-  stop(sprintf("[11_production_matching] Cannot reconcile production for %s (%s): crop(s) %s have positive area but missing target_prod_t or zero baseline production.",
+  stop(sprintf("[11_production_matching] Cannot reconcile production for %s (%s): crop(s) %s have positive area but zero baseline production.",
                curr_nuts0, curr_year, paste(bad_prod_match$crop_code, collapse = ", ")))
 }
-yield_adj_factors_dt[, adj_factor := data.table::fifelse(current_prod_t > 0, target_prod_t / current_prod_t, 1)]
+yield_adj_factors_dt[, adj_factor := data.table::fifelse(!is.na(target_prod_t) & current_prod_t > 0, target_prod_t / current_prod_t, 1)]
 yield_adj_factors_dt <- yield_adj_factors_dt[, .(crop_code, adj_factor)]
 yield_adj_factors    <- dplyr::as_tibble(yield_adj_factors_dt)
 
