@@ -1111,7 +1111,9 @@ e18$targets_area <- dplyr::tibble(crop_code = c("Whea", "Soya"), target_area_km2
 e18$ds_targets <- data.frame(year = "2018", crop_code = c("Whea", "Soya"), target_area_km2 = c(0.8, 0.2), stringsAsFactors = FALSE)
 e18$scale_vars <- c("n_fert_kg_ha", "irri_water_mm", "soc_flux_t_c_ha_yr")
 e18$extra_vars <- c(e18$scale_vars, "soc_t_c_ha")
-e18$curr_nuts0 <- "NL"; e18$curr_year <- "2018"; e18$country_label <- "Netherlands"
+e18$curr_nuts0 <- "NL"
+e18$curr_year <- "2018"
+e18$country_label <- "Netherlands"
 e18$curr_fallbacks <- list()
 sys.source("./codes/11_production_matching.R", envir = e18)
 soya_sum <- e18$crop_summary[e18$crop_summary$crop_code == "Soya", ]
@@ -1126,4 +1128,72 @@ stopifnot(
   "cropland_missing_production_target_unscaled" %in% vapply(e18$curr_fallbacks, `[[`, character(1), "kind")
 )
 cat("PASS [18] Stage 11 unscaled fallback when minor crop lacks production target\n")
+
+## 19. Cropland Stage 11 GHG accounting + Stage 17 unified agricultural emissions (cropland + pasture)
+# 19a: Verify Stage 11 derived GHG on e18 (Whea scaled adj=2.0, Soya unscaled adj=1.0, AR6 GWP_N2O=273)
+whea_rows <- e18$final_alloc[e18$final_alloc$crop_code == "Whea", ]
+stopifnot(
+  all(c("n_synth_applied_kg", "co2_soc_t", "n2o_synth_fert_direct_t", "n2o_synth_fert_indirect_t",
+        "n2o_synth_fert_total_t", "ghg_cropland_ex_soc_co2e_t", "ghg_cropland_co2e_t") %in% names(e18$final_alloc)),
+  all(is.na(e18$final_alloc$ghg_cropland_co2e_t[e18$final_alloc$crop_code == "OthAgr"])),
+  abs(sum(whea_rows$n_synth_applied_kg) - (40 * 160 + 40 * 240)) < 1e-8,
+  abs(sum(whea_rows$co2_soc_t) - (-(40 * 0.2 + 40 * 0.4) * (44 / 12))) < 1e-4
+)
+exp_whea_n2o <- ((40 * 160 + 40 * 240) / 1000) * (0.010 + 0.11 * 0.010 + 0.24 * 0.011) * (44 / 28)
+stopifnot(
+  abs(sum(whea_rows$n2o_synth_fert_total_t) - exp_whea_n2o) < 1e-6,
+  abs(sum(whea_rows$ghg_cropland_ex_soc_co2e_t) - 273 * exp_whea_n2o) < 1e-4,
+  abs(sum(whea_rows$ghg_cropland_co2e_t) - (sum(whea_rows$co2_soc_t) + sum(whea_rows$ghg_cropland_ex_soc_co2e_t))) < 1e-8
+)
+
+# 19b: Verify Stage 17 unified agricultural emissions on synthetic cropland-only, overlapping, and pasture-only cells
+td_u <- tempfile("test_uni_ghg_")
+tag_u <- "test_uni"
+out_u <- file.path(td_u, tag_u)
+dir.create(file.path(out_u, "aggregated"), recursive = TRUE, showWarnings = FALSE)
+on.exit(unlink(td_u, recursive = TRUE, force = TRUE), add = TRUE)
+
+g_u <- make_grid_id_1km(c(4500000, 4501000, 4502000), c(2800000, 2800000, 2800000))
+crop_u <- data.table(
+  nuts0_id = c("AT", "AT", "AT"),
+  year     = c("2018", "2018", "2018"),
+  grid_id  = c(g_u[1L], g_u[2L], g_u[2L]),
+  x_laea_m = c(4500000, 4501000, 4501000),
+  y_laea_m = c(2800000, 2800000, 2800000),
+  crop_code = c("Whea", "Corn", "OthAgr"),
+  mgmt_class = c("M1.rf", "M1.rf", "OthAgr"),
+  area_ha = c(50, 40, 10),
+  n_fert_kg_ha = c(100, 150, NA_real_),
+  soc_flux_t_c_ha_yr = c(0.1, -0.2, NA_real_)
+)
+past_u <- data.table(
+  nuts0_id = c("AT", "AT"),
+  year     = c("2018", "2018"),
+  grid_id  = c(g_u[2L], g_u[3L]),
+  x_laea_m = c(4501000, 4502000),
+  y_laea_m = c(2800000, 2800000),
+  area_ha = c(30, 80),
+  ch4_enteric_t = c(1.0, 2.0),
+  ch4_manure_mgt_t = c(0.2, 0.4),
+  n2o_manure_mgt_total_t = c(0.05, 0.10),
+  n2o_pasture_prp_total_t = c(0.03, 0.06),
+  n2o_manure_applied_total_t = c(0.02, 0.04),
+  n2o_synth_fert_total_t = c(0.01, 0.02),
+  co2_soc_t = c(-5.0, -10.0),
+  ghg_livestock_co2e_t = c(27 * 1.2 + 273 * 0.10, 27 * 2.4 + 273 * 0.20),
+  ghg_total_co2e_t = c(27 * 1.2 + 273 * 0.11 - 5.0, 27 * 2.4 + 273 * 0.22 - 10.0)
+)
+save_parquet_atomic(crop_u, file.path(out_u, "aggregated", sprintf("%s_cropland_alloc.parquet", tag_u)))
+save_parquet_atomic(past_u, file.path(out_u, "aggregated", sprintf("%s_pasture_cell_all.parquet", tag_u)))
+
+source("./codes/17_unified_agri_emissions.R")
+res_u <- build_unified_agri_emissions(out_root = out_u, run_id = tag_u, gwp_version = "AR6")
+stopifnot(
+  nrow(res_u$data) == 3L,
+  file.exists(res_u$parquet),
+  file.exists(res_u$country_csv),
+  length(res_u$cogs) == 5L,
+  all(file.exists(res_u$cogs))
+)
+cat("PASS [19] Cropland Stage 11 GHG accounting & Stage 17 unified agri emissions (total + ex_soc)\n")
 cat("\nALL PIPELINE REGRESSION TESTS PASSED.\n")

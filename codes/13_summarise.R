@@ -339,6 +339,71 @@ if (exists("EXPORT_CROPLAND_SPATIAL", inherits = TRUE) && isTRUE(EXPORT_CROPLAND
                       nrow(layer_cat), yr, max_1km_err, worst_1km_band))
       gc(verbose = FALSE)
 
+      ## Cropland derived GHG 1 km single-band EU COGs (IPCC 2019 Tier 1 + GWP100)
+      crop_ghg_specs <- list(
+        list(col = "co2_soc_t",                  key = "co2_soc_t",              unit = "t CO2/yr"),
+        list(col = "n2o_synth_fert_total_t",     key = "n2o_synth_fert_total_t", unit = "t N2O/yr"),
+        list(col = "ghg_cropland_ex_soc_co2e_t", key = "ghg_ex_soc_co2e_t",      unit = "t CO2e/yr"),
+        list(col = "ghg_cropland_co2e_t",        key = "ghg_total_co2e_t",       unit = "t CO2e/yr")
+      )
+      crop_ghg_cols <- vapply(crop_ghg_specs, `[[`, character(1L), "col")
+      if (all(crop_ghg_cols %in% names(dt_alloc_yr))) {
+        dt_ghg_yr <- dt_alloc_yr[
+          crop_code != "OthAgr" & !is.na(area_ha) & area_ha > 0,
+          lapply(.SD, function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)),
+          by = grid_id,
+          .SDcols = crop_ghg_cols
+        ]
+        cell_ghg_yr <- dt_ghg_yr[cell_yr[, .(grid_id, x_laea_m, y_laea_m)], on = "grid_id"]
+        for (gs in crop_ghg_specs) {
+          g_cog <- file.path(ras_1km_dir, sprintf("%s_cropland_%s_europe_1km_%s.tif", RESULT_TAG, gs$key, yr))
+          r_g <- rasterize_and_write_cog(
+            cell_ghg_yr,
+            value_cols          = gs$col,
+            out_path            = g_cog,
+            x_col               = "x_laea_m",
+            y_col               = "y_laea_m",
+            res                 = 1000,
+            crs                 = "EPSG:3035",
+            datatype            = "FLT4S",
+            nodata              = -9999,
+            overview_resampling = "AVERAGE",
+            blocksize           = 256L,
+            predictor           = "2",
+            band_units          = gs$unit,
+            verify_table        = cell_ghg_yr,
+            verify_cols         = gs$col,
+            verify_rel_tol      = 1e-4
+          )
+          rt_g <- .get_last_cog_verify(g_cog)
+          if (is.null(rt_g)) rt_g <- verify_raster_vs_table(g_cog, cell_ghg_yr, extensive_cols = gs$col, rel_tol = 1e-4)
+          sp_meta_g <- sp_meta_eu1
+          sp_meta_g$datatype <- "FLT4S"
+          sp_meta_g$nodata <- -9999
+          sp_meta_g$overview_resampling <- "AVERAGE"
+          b_df_g <- data.frame(
+            band_index = 1L, band_name = gs$key, layer_key = gs$key,
+            unit = gs$unit, variable_type = "extensive", stringsAsFactors = FALSE
+          )
+          write_output_sidecar(
+            data_path          = g_cog,
+            product_name       = paste0("ibiom_cropland_", gs$key, "_europe_1km_cog"),
+            run_id             = RESULT_TAG,
+            nuts0_id           = "EU",
+            year               = yr,
+            domain             = "cropland",
+            spatial_meta       = sp_meta_g,
+            bands_df           = b_df_g,
+            legend_file        = if (file.exists(out_layer_cat)) out_layer_cat else NULL,
+            validation_summary = list(raster_table_max_rel_diff = rt_g$max_rel_diff, worst_band = gs$key, status = "PASS"),
+            manifest_path      = manifest_rel
+          )
+          rm(r_g)
+        }
+        rm(dt_ghg_yr, cell_ghg_yr)
+        message(sprintf("  [13_summarise] Exported 4 cropland derived GHG EU 1 km COGs for %s", yr))
+      }
+
       ## 4-Level Dual-Hierarchy EU 1 km Cropland area_ha COG (semantic system_label x crop_code)
       h_area <- build_dual_hierarchy_dt(
         dt_alloc_yr,

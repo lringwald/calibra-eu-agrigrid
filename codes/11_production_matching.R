@@ -204,6 +204,16 @@ final_alloc[, `:=`(
   nuts0_id = curr_nuts0,
   year     = curr_year
 )]
+if (!exists("compute_cropland_ghg_dt", mode = "function") && file.exists("./codes/support/fun_agri_ghg.R")) {
+  source("./codes/support/fun_agri_ghg.R")
+}
+if (exists("compute_cropland_ghg_dt", mode = "function") &&
+    all(c("n_fert_kg_ha", "soc_flux_t_c_ha_yr") %in% names(final_alloc))) {
+  compute_cropland_ghg_dt(
+    final_alloc,
+    gwp_version = if (exists("GWP_VERSION", inherits = TRUE)) GWP_VERSION else "AR6"
+  )
+}
 rm(tl_dt, aa_dt, crop_areas_ir, crop_areas_with_yld, fy_dt, oth_dt, current_prod_by_crop, target_prod_t, yield_adj_factors_dt)
 
 ## 4. Mandatory conservation & monotonicity assertions
@@ -237,6 +247,20 @@ final_vars <- final_alloc[crop_code != "OthAgr" & !is.na(area_km2)] %>%
     dplyr::across(dplyr::any_of(extra_vars), ~ stats::weighted.mean(.x, area_km2, na.rm = TRUE), .names = "{.col}_mean"),
     .groups = "drop"
   )
+
+ghg_sum_cols <- intersect(
+  c("co2_soc_t", "n2o_synth_fert_total_t", "ghg_cropland_ex_soc_co2e_t", "ghg_cropland_co2e_t"),
+  names(final_alloc)
+)
+if (length(ghg_sum_cols) > 0L) {
+  final_ghg_sum <- final_alloc[
+    crop_code != "OthAgr" & !is.na(area_km2),
+    lapply(.SD, function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)),
+    by = crop_code,
+    .SDcols = ghg_sum_cols
+  ] %>% dplyr::as_tibble()
+  final_vars <- dplyr::left_join(final_vars, final_ghg_sum, by = "crop_code")
+}
 
 crop_summary <- final_areas %>%
   dplyr::left_join(final_prod, by = "crop_code") %>%

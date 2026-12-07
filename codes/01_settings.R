@@ -87,6 +87,14 @@ if (!exists("KEEP_INTERMEDIATES") || is.null(KEEP_INTERMEDIATES) || !length(KEEP
   KEEP_INTERMEDIATES <- isTRUE(KEEP_INTERMEDIATES) ||
     tolower(as.character(KEEP_INTERMEDIATES)[1L]) %in% c("1", "true", "yes")
 }
+if (!exists("GWP_VERSION") || is.null(GWP_VERSION) || !nzchar(trimws(as.character(GWP_VERSION)[1L]))) {
+  GWP_VERSION <- Sys.getenv("GWP_VERSION", "AR6")
+}
+GWP_VERSION <- toupper(trimws(as.character(GWP_VERSION)[1L]))
+if (!nzchar(GWP_VERSION)) GWP_VERSION <- "AR6"
+if (!GWP_VERSION %in% c("AR6", "AR5", "AR4")) {
+  stop(sprintf("Unsupported GWP_VERSION '%s'; allowed: AR6, AR5, AR4.", GWP_VERSION))
+}
 
 ## Canonical multi-root data directories (no hardcoded user home/C:/ paths)
 prior_dir       <- resolve_input_path("priors/new", input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR)

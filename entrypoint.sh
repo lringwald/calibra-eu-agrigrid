@@ -400,6 +400,7 @@ case "$TASK" in
     Rscript codes/pasture/p00_check_env.R
     Rscript main_pasture.R
     Rscript main.R
+    Rscript codes/17_unified_agri_emissions.R
     ;;
 esac
 

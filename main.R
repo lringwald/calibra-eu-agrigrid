@@ -24,6 +24,7 @@ library(stringr)
 
 ## Shared contracts, validation helpers & cascade-core solver engine
 source("./codes/support/fun_contracts.R")
+source("./codes/support/fun_agri_ghg.R")
 reset_geo_io_registry()
 source("./codes/support/fun_area_balance_check.R")
 source("./codes/support/fun_yield_ordering_check.R")
