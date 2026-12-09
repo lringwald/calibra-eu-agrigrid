@@ -58,6 +58,7 @@ if (n_nonfin_ocpd > 0L) {
   epic_grass[!is.finite(ocpd_t_c_ha), ocpd_t_c_ha := NA_real_]
 }
 n_na_docpd <- sum(!is.finite(epic_grass$docpd_t_c_ha_yr))
+n_simu_docpd_zeroed <- uniqueN(epic_grass[!is.finite(docpd_t_c_ha_yr), simu_id])
 if (n_na_docpd > 0L) {
   message(sprintf("  [prep_epic_grass] Converting %d missing/non-finite docpd_t_c_ha_yr entries to 0.", n_na_docpd))
   epic_grass[!is.finite(docpd_t_c_ha_yr), docpd_t_c_ha_yr := 0]
@@ -100,7 +101,13 @@ write_output_sidecar(
   domain       = "pasture",
   spatial_meta = list(crs_epsg = "EPSG:3035", unit_id = "simu_id x lum_class", nodata = NULL),
   legend_file  = lum_grass_classes_csv,
-  validation_summary = list(n_rows = nrow(epic_grass), n_simuid = uniqueN(epic_grass$simu_id))
+  validation_summary = list(
+    n_rows              = nrow(epic_grass),
+    n_simuid            = uniqueN(epic_grass$simu_id),
+    n_nonfin_ocpd       = n_nonfin_ocpd,
+    n_na_docpd_zeroed   = n_na_docpd,
+    n_simu_docpd_zeroed = n_simu_docpd_zeroed
+  )
 )
 
 ## Process REF files & Auxiliary/GRS_LUM_AreaHa_BySimUID.txt

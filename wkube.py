@@ -56,6 +56,21 @@ CAS_EXCLUDE = (
 )
 
 
+def _git_out(args):
+    try:
+        res = subprocess.run(["git", "-C", HERE, *args], check=True, capture_output=True, text=True)
+        return res.stdout.strip()
+    except Exception:
+        return ""
+
+
+LOCAL_GIT_COMMIT = _git_out(["rev-parse", "HEAD"])
+LOCAL_GIT_BRANCH = _git_out(["rev-parse", "--abbrev-ref", "HEAD"])
+LOCAL_GIT_DIRTY = "1" if _git_out(["status", "--porcelain", "--untracked-files=no"]) else "0"
+_ls_cc = _git_out(["ls-tree", "HEAD", "external/cascade-core"])
+CASCADE_CORE_COMMIT = _ls_cc.split()[2] if len(_ls_cc.split()) >= 3 else ""
+
+
 def routine(name, task, tag, years="2018", countries="all", result_tag="pasture_v1",
             cores=4, ram_gb=16, disk_local_gb=20, disk_work_gb=40, hours=6,
             extra_conf=None):
@@ -90,6 +105,10 @@ def routine(name, task, tag, years="2018", countries="all", result_tag="pasture_
         "FORCE_PREP": "",
         "NCORES": str(cores),
         "TRIAL": "1" if task == "trial" else "0",
+        "IBIOM_GIT_COMMIT": LOCAL_GIT_COMMIT,
+        "IBIOM_GIT_BRANCH": LOCAL_GIT_BRANCH,
+        "IBIOM_GIT_DIRTY": LOCAL_GIT_DIRTY,
+        "CASCADE_CORE_COMMIT": CASCADE_CORE_COMMIT,
     }
     if extra_conf:
         unknown_keys = sorted(set(extra_conf.keys()) - set(conf.keys()))
@@ -195,7 +214,7 @@ all_2010 = routine(
 all_2018 = routine(
     "pasture + cropland full pipeline (2018)",
     task="all", tag="all-2018", years="2018", countries="all",
-    result_tag="ibiom_2018", cores=8, ram_gb=64, disk_local_gb=50, disk_work_gb=150, hours=36,
+    result_tag="ibiom_2018", cores=4, ram_gb=32, disk_local_gb=30, disk_work_gb=80, hours=36,
 )
 
 trial_nuts2 = routine(

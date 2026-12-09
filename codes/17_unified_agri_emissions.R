@@ -44,6 +44,42 @@ build_unified_agri_emissions <- function(out_root, run_id, gwp_version = "AR6",
   past_pq <- file.path(agg_dir, sprintf("%s_pasture_cell_all.parquet", run_id))
   if (!file.exists(crop_pq)) stop(sprintf("[17_unified_agri] Missing cropland Parquet: %s", crop_pq), call. = FALSE)
   if (!file.exists(past_pq)) stop(sprintf("[17_unified_agri] Missing pasture Parquet: %s", past_pq), call. = FALSE)
+  check_file_hydrated(crop_pq, check_magic = TRUE)
+  check_file_hydrated(past_pq, check_magic = TRUE)
+
+  crop_manifest_path <- file.path(out_root, "cropland_run_manifest.json")
+  past_manifest_path <- file.path(out_root, "pasture_run_manifest.json")
+  upstream_manifests <- list()
+  gwp_req <- toupper(gwp_version)
+  gwp_seen <- character()
+  for (mp_name in c("cropland", "pasture")) {
+    mp_path <- if (mp_name == "cropland") crop_manifest_path else past_manifest_path
+    if (file.exists(mp_path) && requireNamespace("jsonlite", quietly = TRUE)) {
+      m_obj <- tryCatch(jsonlite::read_json(mp_path), error = function(e) NULL)
+      if (!is.null(m_obj)) {
+        m_gwp <- if (!is.null(m_obj$config$GWP_VERSION) && nzchar(as.character(m_obj$config$GWP_VERSION)[1L])) {
+          toupper(as.character(m_obj$config$GWP_VERSION)[1L])
+        } else NA_character_
+        if (!is.na(m_gwp)) {
+          if (!identical(m_gwp, gwp_req)) {
+            stop(sprintf("[17_unified_agri] %s manifest GWP_VERSION='%s' conflicts with requested gwp_version='%s'.",
+                         mp_name, m_gwp, gwp_req), call. = FALSE)
+          }
+          gwp_seen[mp_name] <- m_gwp
+        }
+        upstream_manifests[[mp_name]] <- list(
+          path       = mp_path,
+          run_id     = m_obj$run_id %||% NA_character_,
+          git_commit = m_obj$git_commit %||% NA_character_,
+          gwp_version = m_gwp
+        )
+      }
+    }
+  }
+  if (length(gwp_seen) == 2L && !identical(unname(gwp_seen[1L]), unname(gwp_seen[2L]))) {
+    stop(sprintf("[17_unified_agri] Cropland (%s) and Pasture (%s) manifests disagree on GWP_VERSION.",
+                 gwp_seen["cropland"], gwp_seen["pasture"]), call. = FALSE)
+  }
 
   crop_dt <- data.table::as.data.table(arrow::read_parquet(crop_pq))
   crop_dt[, `:=`(
@@ -96,15 +132,19 @@ build_unified_agri_emissions <- function(out_root, run_id, gwp_version = "AR6",
   ), by = .(grid_id, year)]
   rm(past_dt)
 
-  ref_crop_tot   <- sum(crop_cell$cropland_ghg_co2e_t)
-  ref_crop_ex    <- sum(crop_cell$cropland_ghg_ex_soc_co2e_t)
-  ref_crop_soc   <- sum(crop_cell$cropland_co2_soc_t)
-  ref_crop_n2o   <- sum(crop_cell$cropland_n2o_synth_fert_total_t)
-  ref_past_tot   <- sum(past_cell$pasture_ghg_total_co2e_t)
-  ref_past_ex    <- sum(past_cell$pasture_ghg_ex_soc_co2e_t)
-  ref_past_soc   <- sum(past_cell$pasture_co2_soc_t)
-  ref_past_n2o   <- sum(past_cell$pasture_n2o_total_t)
-  ref_past_ch4   <- sum(past_cell$pasture_ch4_total_t)
+  ref_crop_tot     <- sum(crop_cell$cropland_ghg_co2e_t)
+  ref_crop_tot_abs <- sum(abs(crop_cell$cropland_ghg_co2e_t))
+  ref_crop_ex      <- sum(crop_cell$cropland_ghg_ex_soc_co2e_t)
+  ref_crop_soc     <- sum(crop_cell$cropland_co2_soc_t)
+  ref_crop_soc_abs <- sum(abs(crop_cell$cropland_co2_soc_t))
+  ref_crop_n2o     <- sum(crop_cell$cropland_n2o_synth_fert_total_t)
+  ref_past_tot     <- sum(past_cell$pasture_ghg_total_co2e_t)
+  ref_past_tot_abs <- sum(abs(past_cell$pasture_ghg_total_co2e_t))
+  ref_past_ex      <- sum(past_cell$pasture_ghg_ex_soc_co2e_t)
+  ref_past_soc     <- sum(past_cell$pasture_co2_soc_t)
+  ref_past_soc_abs <- sum(abs(past_cell$pasture_co2_soc_t))
+  ref_past_n2o     <- sum(past_cell$pasture_n2o_total_t)
+  ref_past_ch4     <- sum(past_cell$pasture_ch4_total_t)
 
   uni <- merge(crop_cell, past_cell, by = c("grid_id", "year"), all = TRUE)
   uni[, `:=`(
@@ -151,11 +191,15 @@ build_unified_agri_emissions <- function(out_root, run_id, gwp_version = "AR6",
                    label, got, exp, rel), call. = FALSE)
     }
   }
-  chk(sum(uni$agri_ghg_total_co2e_t),  ref_crop_tot + ref_past_tot, "agri_ghg_total_co2e_t")
-  chk(sum(uni$agri_ghg_ex_soc_co2e_t), ref_crop_ex  + ref_past_ex,  "agri_ghg_ex_soc_co2e_t")
-  chk(sum(uni$agri_co2_soc_t),         ref_crop_soc + ref_past_soc, "agri_co2_soc_t")
-  chk(sum(uni$agri_n2o_total_t),       ref_crop_n2o + ref_past_n2o, "agri_n2o_total_t")
-  chk(sum(uni$agri_ch4_total_t),       ref_past_ch4,                "agri_ch4_total_t")
+  chk(sum(uni$agri_ghg_total_co2e_t),       ref_crop_tot + ref_past_tot, "agri_ghg_total_co2e_t")
+  chk(sum(abs(uni$cropland_ghg_co2e_t)),    ref_crop_tot_abs,            "abs(cropland_ghg_co2e_t)")
+  chk(sum(abs(uni$pasture_ghg_total_co2e_t)), ref_past_tot_abs,          "abs(pasture_ghg_total_co2e_t)")
+  chk(sum(uni$agri_ghg_ex_soc_co2e_t),      ref_crop_ex  + ref_past_ex,  "agri_ghg_ex_soc_co2e_t")
+  chk(sum(uni$agri_co2_soc_t),              ref_crop_soc + ref_past_soc, "agri_co2_soc_t")
+  chk(sum(abs(uni$cropland_co2_soc_t)),     ref_crop_soc_abs,            "abs(cropland_co2_soc_t)")
+  chk(sum(abs(uni$pasture_co2_soc_t)),      ref_past_soc_abs,            "abs(pasture_co2_soc_t)")
+  chk(sum(uni$agri_n2o_total_t),            ref_crop_n2o + ref_past_n2o, "agri_n2o_total_t")
+  chk(sum(uni$agri_ch4_total_t),            ref_past_ch4,                "agri_ch4_total_t")
 
   yrs_str <- paste(sort(unique(uni$year)), collapse = ",")
   manifest_rel <- file.path(out_root, "cropland_run_manifest.json")
@@ -252,6 +296,28 @@ build_unified_agri_emissions <- function(out_root, run_id, gwp_version = "AR6",
       cog_paths <- c(cog_paths, out_tif)
       rm(r_u)
     }
+  }
+
+  if (requireNamespace("jsonlite", quietly = TRUE)) {
+    gc_v <- safe_git_cmd("rev-parse", "HEAD")
+    gb_v <- safe_git_cmd("rev-parse", "--abbrev-ref", "HEAD")
+    uni_manifest <- list(
+      run_id              = run_id,
+      domain              = "agriculture_unified",
+      created_utc         = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+      gwp_version         = toupper(gwp_version),
+      git_commit          = if (length(gc_v) > 0L) gc_v[1L] else NA_character_,
+      git_branch          = if (length(gb_v) > 0L) gb_v[1L] else NA_character_,
+      years               = sort(unique(uni$year)),
+      n_rows              = nrow(uni),
+      upstream_manifests  = upstream_manifests,
+      conservation_status = "PASS",
+      cogs                = basename(cog_paths)
+    )
+    write_lines_atomic(
+      jsonlite::toJSON(uni_manifest, auto_unbox = TRUE, pretty = TRUE),
+      file.path(out_root, "unified_agri_emissions_manifest.json")
+    )
   }
 
   message(sprintf("  [17_unified_agri] Wrote unified Parquet (%d rows), country summary, and %d verified 1 km COGs (GWP=%s).",

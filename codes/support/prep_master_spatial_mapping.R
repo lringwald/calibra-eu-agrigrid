@@ -16,8 +16,10 @@ if (!exists("ensure_cascade_engine", mode = "function")) source("codes/support/f
 if (!exists("harmonize_nuts2_2021_to_2016", mode = "function")) source("codes/support/fun_pasture_contracts.R")
 if (!exists("nuts2_crosswalk_csv") && file.exists("codes/01_settings.R")) source("codes/01_settings.R")
 
-#' Resolve the latest dated one_kmID_master_mapping parquet/rds across local, shared, and sibling cascadinggamble-core roots
+#' Resolve pinned upstream one_kmID_master_mapping parquet across local, shared, and sibling cascadinggamble-core roots
 resolve_upstream_master_mapping <- function() {
+  target_file <- Sys.getenv("MASTER_SPATIAL_UPSTREAM_FILE", "one_kmID_master_mapping_2026-11-27c.parquet")
+  if (!nzchar(target_file)) target_file <- "one_kmID_master_mapping_2026-11-27c.parquet"
   search_dirs <- unique(c(
     file.path(if (exists("INPUT_DIR")) INPUT_DIR else "input", "mappings"),
     file.path(if (exists("SHARED_INPUT_DIR") && nzchar(SHARED_INPUT_DIR)) SHARED_INPUT_DIR else "", "mappings"),
@@ -26,14 +28,13 @@ resolve_upstream_master_mapping <- function() {
     "../retired/LAMASUS_gridwork/output"
   ))
   search_dirs <- search_dirs[nzchar(search_dirs) & dir.exists(search_dirs)]
-  cands <- character()
-  for (d in search_dirs) {
-    cands <- c(cands, list.files(d, pattern = "^one_kmID_master_mapping_.*\\.parquet$", full.names = TRUE))
-  }
+  cands <- file.path(search_dirs, target_file)
   cands <- cands[file.exists(cands) & file.info(cands)$size > 0]
-  if (length(cands) == 0L) return(NA_character_)
-  ## Prefer newest date stamp / filename
-  cands[order(basename(cands), decreasing = TRUE)][1L]
+  if (length(cands) == 0L) {
+    stop(sprintf("[prep_master_spatial_mapping] Pinned upstream master mapping '%s' not found in: %s",
+                 target_file, paste(search_dirs, collapse = ", ")), call. = FALSE)
+  }
+  cands[1L]
 }
 
 #' Build canonical 1:1 1 km master mapping + fractional 1 km x GLOBIOM crosswalk
@@ -342,9 +343,7 @@ build_unified_master_spatial_mapping <- function(
     master[mis_ep, epic_simu_id_imputed := master$epic_simu_id[has_ep][nn_ep$nn.index]]
   }
 
-  ## Replace nuts2_id / nuts3_id with nuts2_2016_legacy ONLY where nuts0_id agrees (preserves Eurostat FSS priors & BA fix)
-  master[!is.na(nuts2_2016_legacy) & substr(nuts2_2016_legacy, 1L, 2L) == nuts0_id, nuts2_id := nuts2_2016_legacy]
-  master[!is.na(nuts3_2016_legacy) & substr(nuts3_2016_legacy, 1L, 2L) == nuts0_id, nuts3_id := nuts3_2016_legacy]
+  ## Drop legacy NUTS temp columns without overwriting harmonized NUTS 2021 -> 2016 codes
   master[, c("nuts2_2016_legacy", "nuts3_2016_legacy") := NULL]
 
   ## Enforce CAPRI_NUTS vs NUTS0 consistency (adapted from cascadinggamble create_1km_to_lower_resolution_mappings.R)
@@ -409,6 +408,13 @@ build_unified_master_spatial_mapping <- function(
     non_neg_cols = c("globiom_5arcmin_area_km2", "area_share_of_1km_cell")
   )
 
+  upstream_manifest <- sub("\\.parquet$", "_manifest.json", upstream_pq)
+  upstream_sha256 <- NA_character_
+  if (file.exists(upstream_manifest) && requireNamespace("jsonlite", quietly = TRUE)) {
+    um <- tryCatch(jsonlite::read_json(upstream_manifest), error = function(e) NULL)
+    if (!is.null(um$output$sha256)) upstream_sha256 <- as.character(um$output$sha256)[1L]
+  }
+
   ## Atomic writes (.parquet + 9-group JSON sidecar)
   save_parquet_atomic(master, master_out_pq)
   write_output_sidecar(
@@ -423,7 +429,9 @@ build_unified_master_spatial_mapping <- function(
       grid_id_col  = "grid_id",
       resolution_m = c(1000, 1000),
       parent_100m_formula = "x_laea_m = floor(x_100m / 1000) * 1000; y_laea_m = floor(y_100m / 1000) * 1000",
-      n_rows       = nrow(master)
+      n_rows       = nrow(master),
+      upstream_master_file   = basename(upstream_pq),
+      upstream_master_sha256 = upstream_sha256
     )
   )
 
@@ -439,7 +447,9 @@ build_unified_master_spatial_mapping <- function(
       crs_epsg     = "EPSG:3035",
       grid_id_col  = "grid_id",
       resolution_m = c(1000, 1000),
-      n_rows       = nrow(xwalk)
+      n_rows       = nrow(xwalk),
+      upstream_master_file   = basename(upstream_pq),
+      upstream_master_sha256 = upstream_sha256
     )
   )
 

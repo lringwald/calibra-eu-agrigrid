@@ -1,6 +1,6 @@
 # Data Source Cards (`SOURCES.md`)
 
-Provenance registry for all raw exogenous datasets shared across `iBIOM_CropMapping`. Raw files reside read-only under `input/` or `SHARED_INPUT_DIR`.
+Provenance registry for all raw exogenous datasets shared across `ibiom-eu-agrigrid` (`iBIOM-EU-AgriGrid`). Raw files reside read-only under `input/` or `SHARED_INPUT_DIR`.
 
 ---
 
@@ -32,9 +32,9 @@ Provenance registry for all raw exogenous datasets shared across `iBIOM_CropMapp
 
 | Field | Value |
 | :--- | :--- |
-| **Name / Provider** | LAMASUS 1 km Grid to SimUID & NUTS 2016 Imputed Mapping (IIASA WP5) |
-| **Access / Origin** | `input/mappings/` (`one_km_to_lower_resolution_mapping_NUTS_2016_imputed.rds`, `LAMA_NUTS_EPIC_SimUID.rds`, `NUTS2021-NUTS2024.xlsx`) |
-| **Coverage & CRS** | `4,927,404` unique 1 km cells (`grid_id`, `EPSG:3035`, `x_laea_m`, `y_laea_m`); covers 27 of 28 EU-27 + UK countries (Cyprus `CY` has 0 rows in pasture 1 km grid mapping; Malta `MT` has `315` rows). |
+| **Name / Provider** | `cascadinggamble-core` Unified 1 km Master Mapping (`one_kmID_master_mapping_2026-11-27c.parquet`) + LAMASUS 1 km Grid to SimUID & NUTS 2016 Imputed Mapping (IIASA WP5) |
+| **Access / Origin** | Built deterministically via [`codes/support/prep_master_spatial_mapping.R`](codes/support/prep_master_spatial_mapping.R) from pinned `../cascadinggamble-core/data/aux_files/one_kmID_master_mapping_2026-11-27c.parquet` (`SHA-256 f8eeb16778398ad4636eb196cc9918b911c9253651ed66e8eefdda227793a033`) + `input/mappings/one_km_to_lower_resolution_mapping_NUTS_2016_imputed.rds` (`4,927,404` cells supplying `pnt_id` and `epic_simu_id`), plus `LAMA_NUTS_EPIC_SimUID.rds`. |
+| **Coverage & CRS** | `6,387,084` `27c` cells + `11` extra coastal cells = `6,387,095` unique 1 km cells (`grid_id`, `EPSG:3035`, `x_laea_m`, `y_laea_m`) across `48` `NUTS0` regions (`CAPRI_covered`, `GLOB_NUTS3`, multi-resolution `eea_{2..200}km_id`). **Caveat:** Cyprus (`CY`) has `0` direct EPIC `simu_id` rows in `NUTS_2016_imputed.rds` and `LAMA_NUTS_EPIC_SimUID.rds`, so `epic_simu_id_imputed` borrows nearest Greek (`EL`) SimUIDs across the Mediterranean (flagged in `epic_simu_imputed == TRUE`). |
 
 ---
 
@@ -55,4 +55,45 @@ Provenance registry for all raw exogenous datasets shared across `iBIOM_CropMapp
 | :--- | :--- |
 | **Name / Provider** | Eurostat (`ef_lsk_bovine`, `ef_lsk_sheep`, `ef_lsk_goats`, `agr_r_milkpr`, `env_ac_mfa`) via [`codes/support/prep_eurostat_priors.R`](codes/support/prep_eurostat_priors.R) |
 | **Access / Licence** | Eurostat Dissemination API (`eurostat` R package `4.0.0`, CC BY 4.0), cached to `input/targets/pasture/eurostat_priors_nuts2.rds` & `.parquet` tables. |
-| **Crosswalk** | NUTS2021 codes (`HR02/05/06`, `PL91/92`, `LT01/02`, `HU11/12`, `NO08/09/0A`) harmonized explicitly to `NUTS 2016` via `codes/support/dictionaries/nuts2_2021_to_2016_crosswalk.csv`. |
+| **Crosswalk** | NUTS 2021 codes (`HR02/05/06`, `PL91/92`, `LT01/02`, `HU11/12`, `NO08/09/0A`, `UKN1->UKN0`) harmonized via `codes/support/dictionaries/nuts2_2021_to_2016_crosswalk.csv`; legacy NUTS 2006/2010/2013 codes (`FR21..83`, `EL11..25`, `ITD/E`, `PL11/31..34`, `SI01/02`, `DE41/42/D1/D3`, `FI13/1A/18`, `UKD2/5`, `UKM2/3`, `UKN1->UKN0`) via `codes/support/dictionaries/nuts2_legacy_to_2016_crosswalk.csv`. `prep_eurostat_priors.R` preserves Eurostat suppression/estimate flags (`keepFlags = TRUE`) and writes `eurostat_fss_mapping_log.csv`. **Caveat:** Ireland (`IE`) FSS remains in NUTS 2013 (`IE01/IE02`) vs NUTS 2016/2021 (`IE04/IE05/IE06`) due to a many-to-many county redraw; logged explicitly as `eurostat_nuts2_prior_absent` and falls back to national species shares. |
+
+---
+
+## 6. EPIC-IIASA Cropland Yields, Soil Carbon & N Externalities
+
+| Field | Value |
+| :--- | :--- |
+| **Name / Provider** | EPIC-IIASA Cropland Simulations for LAMASUS (IIASA, Juraj Balkovic et al.) |
+| **Access / Origin** | Staged under `input/EPIC/` (`EPIC_yields.rds`, `YLDG/LAMASUS_EPIC_Cropland_*_mean_YLDG.txt`, `OCPD/LAMASUS_EPIC_Cropland_*_mean_dOCPD.txt`, `Externalities/`, `Auxiliary/EPIC_LUMs_Areas.txt`, `DM_content.csv`). |
+| **Coverage** | `178,518` EU `simu_id` units across `M1.rf..M5.rf` and `M5.ir` management classes (`100%` of SimUIDs resolve in `ibiom_master_spatial_mapping_1km.parquet`). |
+| **Definitions** | `yield_t_ha` (crop dry/fresh yield), `n_fert_kg_ha` (`FTN`, kg N/ha/yr), `irri_water_mm` (`IRGA`, mm/yr), `soc_t_c_ha` (`OCPD`, t C/ha), `soc_flux_t_c_ha_yr` (`dOCPD`, t C/ha/yr). Cropland proxies mapped via `codes/support/dictionaries/crop_crosswalk_epic.csv`. |
+
+---
+
+## 7. CAPRI / Storm 1 km Crop Spatial Priors
+
+| Field | Value |
+| :--- | :--- |
+| **Name / Provider** | CAPRI / Storm 1 km Crop Area Priors (JRC / EuroCARE / IIASA) |
+| **Access / Origin** | Staged under `input/priors/` (`storm_prior_*.tif` / multiband priors indexed by `codes/support/dictionaries/storm_prior_bands.csv`). |
+| **Coverage & CRS** | `26` CAPRI crop bands aligned to `EPSG:3035` 1 km EEA grid (`100 m` LUM `2001..2005` & `3001..3005` supply total cropland capacity; Storm supplies crop-share spatial priors for `cascadecore::downscale()`). |
+
+---
+
+## 8. Bonn / AQUASTAT Irrigation Maps & Targets
+
+| Field | Value |
+| :--- | :--- |
+| **Name / Provider** | University of Bonn Global Map of Irrigation Areas (GMIA / Siebert et al.) + FAO AQUASTAT |
+| **Access / Origin** | Staged under `input/irrigation/` (`AQUASTAT_irri.csv` national crop-level irrigated area targets + Bonn 1 km irrigation suitability/area layers; crop mapping via `codes/support/dictionaries/aquastat_crop_crosswalk.csv`). |
+| **Definitions** | `max_irri_km2` caps cell-level `M5.ir` feasibility; Stage 10 matches national `target_irri_km2` up to `pmin(max_irri_km2, target_irri_km2)` with deviations logged in `targets_irrigation_by_country_crop.csv`. |
+
+---
+
+## 9. GLOBIOM 5-Arcmin SimU & Land-Use Crosswalk
+
+| Field | Value |
+| :--- | :--- |
+| **Name / Provider** | GLOBIOM-EU 5-arcmin Simulation Unit & Land-Use Unit Crosswalk (`cascadinggamble-core`) |
+| **Access / Origin** | Built into `input/mappings/ibiom_master_xwalk_1km_globiom.parquet` by [`codes/support/prep_master_spatial_mapping.R`](codes/support/prep_master_spatial_mapping.R) from `one_kmID_master_mapping_2026-11-27c.parquet` (`GLOBIOM_full_mapping.rds`, `GLOBIOM_SimUID_raster`). |
+| **Coverage & Conservation** | `14,710` GLOBIOM SimUIDs and `1,005` `(country, LUID, AEZ)` zones; fractional `area_share_of_1km_cell` sums to `1.0` (`max_abs_err = 2.22e-16`) per mapped 1 km cell. Coastal/island INSPIRE cells outside the 5-arcmin mask are logged as `globiom_xwalk_unmapped_cells`. |

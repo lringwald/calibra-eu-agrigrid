@@ -167,8 +167,16 @@ cand_input_files <- c(
   lum_crop_classes_csv, cropland_layer_catalogue_csv
 )
 cand_input_files <- cand_input_files[!is.na(cand_input_files) & nzchar(cand_input_files) & file.exists(cand_input_files)]
+suite_id_c   <- Sys.getenv("SUITE_ID", RESULT_TAG)
+if (!nzchar(suite_id_c)) suite_id_c <- RESULT_TAG
+variant_id_c <- Sys.getenv("VARIANT_ID", "main")
+if (!nzchar(variant_id_c)) variant_id_c <- "main"
+
 manifest <- list(
   run_id              = RESULT_TAG,
+  suite_id            = suite_id_c,
+  variant_id          = variant_id_c,
+  variant_table       = if (file.exists("config/variants.csv")) data.table::fread("config/variants.csv") else NULL,
   domain              = "cropland",
   start_utc           = run_start_utc,
   end_utc             = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),

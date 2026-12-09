@@ -142,21 +142,30 @@ lum_files_resolved <- setNames(
   vapply(as.character(PASTURE_RUN_YEARS), function(y) resolve_lum_raster(y, lum_dir = lum_dir_resolved, input_dir = INPUT_DIR, must_exist = FALSE), character(1)),
   as.character(PASTURE_RUN_YEARS)
 )
-fb_final_p <- if (exists("agg_bundle", inherits = TRUE) && !is.null(agg_bundle$fallbacks)) {
-  agg_bundle$fallbacks
-} else if (length(manifest_fallbacks) > 0L) {
-  data.table::rbindlist(manifest_fallbacks, use.names = TRUE, fill = TRUE)
-} else {
-  data.table::data.table()
+fb_parts_p <- list()
+if (exists("agg_bundle", inherits = TRUE) && !is.null(agg_bundle$fallbacks) && nrow(agg_bundle$fallbacks) > 0L) {
+  fb_parts_p[[length(fb_parts_p) + 1L]] <- agg_bundle$fallbacks
 }
+if (length(manifest_fallbacks) > 0L) {
+  fb_parts_p[[length(fb_parts_p) + 1L]] <- data.table::rbindlist(manifest_fallbacks, use.names = TRUE, fill = TRUE)
+}
+fb_final_p <- if (length(fb_parts_p) > 0L) unique(data.table::rbindlist(fb_parts_p, use.names = TRUE, fill = TRUE)) else data.table::data.table()
 ld_max_p <- if (exists("agg_bundle", inherits = TRUE) && !is.null(agg_bundle$ledger) && nrow(agg_bundle$ledger) > 0L) {
   max(abs(agg_bundle$ledger$rel_diff), na.rm = TRUE)
 } else {
   NA_real_
 }
 
+suite_id_p   <- Sys.getenv("SUITE_ID", PASTURE_RESULT_TAG)
+if (!nzchar(suite_id_p)) suite_id_p <- PASTURE_RESULT_TAG
+variant_id_p <- Sys.getenv("VARIANT_ID", "main")
+if (!nzchar(variant_id_p)) variant_id_p <- "main"
+
 manifest <- list(
   run_id              = PASTURE_RESULT_TAG,
+  suite_id            = suite_id_p,
+  variant_id          = variant_id_p,
+  variant_table       = if (file.exists("config/variants.csv")) data.table::fread("config/variants.csv") else NULL,
   domain              = "pasture",
   start_utc           = run_start_utc,
   end_utc             = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),

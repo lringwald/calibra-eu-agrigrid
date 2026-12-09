@@ -142,12 +142,14 @@ yrs_str       <- paste(sort(unique(crop_summary_all$year)), collapse = ",")
 pq_tables <- list(
   alloc        = alloc_all,
   crop_summary = crop_summary_all,
-  irri_summary = irri_summary_all
+  irri_summary = irri_summary_all,
+  country_diag = country_diag
 )
 pq_unit_meta_13 <- list(
   alloc        = list(grid_id_col = "grid_id"),
   crop_summary = list(unit_id = "nuts0_id x crop_code"),
-  irri_summary = list(unit_id = "nuts0_id x crop_code")
+  irri_summary = list(unit_id = "nuts0_id x crop_code"),
+  country_diag = list(unit_id = "nuts0_id x year")
 )
 for (nm in names(pq_tables)) {
   pq_f <- file.path(agg_dir, sprintf("%s_cropland_%s.parquet", RESULT_TAG, nm))

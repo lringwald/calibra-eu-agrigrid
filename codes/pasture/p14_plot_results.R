@@ -6,6 +6,8 @@ library(tidyr)
 library(ggplot2)
 library(patchwork)
 
+if (!exists("theme_ibiom", mode = "function")) source("codes/support/fun_reporting.R")
+
 out_base_p14 <- file.path(get_output_dir(), PASTURE_RESULT_TAG)
 agg_path  <- file.path(out_base_p14, "aggregated", sprintf("%s_pasture_aggregated.rds", PASTURE_RESULT_TAG))
 perf_path <- file.path(out_base_p14, "report", "pasture_performance_summary.rds")
@@ -44,8 +46,8 @@ p_coef <- ggplot(coef_df, aes(x = nuts0_id, y = t_dm_lsu, fill = metric)) +
     subtitle = "National spatial carrying-capacity proxy (LSU a pixel can sustain), not a comprehensive feed parameter",
     x = "Country", y = "t DM / LSU / yr", fill = NULL
   ) +
-  theme_bw() +
-  theme(legend.position = "bottom")
+  scale_fill_manual(values = IBIOM_PALETTE$cat[1:3]) +
+  theme_ibiom()
 if (dplyr::n_distinct(ctry$year) > 1L) {
   p_coef <- p_coef + facet_wrap(~ year, scales = "free_y")
 }
@@ -83,15 +85,16 @@ if (!is.null(perf)) {
     scale_x_log10(labels = scales::comma) +
     scale_y_log10(labels = scales::comma) +
     facet_wrap(~ species, scales = "free") +
+    scale_colour_manual(values = IBIOM_PALETTE$cat[1:2]) +
     labs(title = "A. NUTS2 Heads vs Eurostat FSS (ef_lsk_*)", x = "Eurostat FSS (k heads)", y = "Predicted (k heads)", colour = NULL, shape = "Country") +
-    theme_bw(base_size = 9.5) + theme(legend.position = "bottom")
+    theme_ibiom(9.5)
 
   mk_df <- perf$milk_scatter_df %>% as_tibble() %>% filter(milk_cow_t_eurostat > 0, milk_mod_t > 0)
   pb <- ggplot(mk_df, aes(x = milk_cow_t_eurostat / 1e3, y = milk_mod_t / 1e3, colour = nuts0_id)) +
     geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey35") +
     geom_point(size = 2.4, alpha = 0.85) +
     labs(title = "B. NUTS2 Cow Milk vs Eurostat (agr_r_milkpr)", x = "Eurostat agr_r_milkpr (kt)", y = "Downscaled Milk (kt)", colour = "Country") +
-    theme_bw(base_size = 9.5) + theme(legend.position = "bottom")
+    theme_ibiom(9.5)
 
   sm_df <- perf$simu_scatter_df %>% as_tibble() %>% filter(!is.na(epic_managed_grass_ha))
   if (nrow(sm_df) > 8000L) {
@@ -103,7 +106,7 @@ if (!is.null(perf)) {
     geom_point(alpha = 0.25, size = 0.9) +
     scale_x_log10(labels = scales::comma) + scale_y_log10(labels = scales::comma) +
     labs(title = "C. simu_id Pasture Area vs EPIC Reference Table", x = "EPIC GRS_LUM_AreaHa X15..25 (ha + 1)", y = "Hosted LUM COG 15..25 (ha + 1)", colour = "Country") +
-    theme_bw(base_size = 9.5) + theme(legend.position = "bottom")
+    theme_ibiom(9.5)
 
   unf_df <- perf$unfccc_by_species %>% as_tibble() %>% filter(!is.na(ch4_ent_unfccc_kt))
   pd <- ggplot(
@@ -116,8 +119,9 @@ if (!is.null(perf)) {
   ) +
     geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey35") +
     geom_point(size = 2.8) +
+    scale_colour_manual(values = IBIOM_PALETTE$cat[1:4]) +
     labs(title = "D. Enteric CH4: FAOSTAT Tier 1 vs UNFCCC NIR", x = "UNFCCC Inventory (kt CH4)", y = "Downscaled FAOSTAT Tier 1 (kt CH4)", colour = "Species", shape = "Country") +
-    theme_bw(base_size = 9.5) + theme(legend.position = "bottom")
+    theme_ibiom(9.5)
 
   p_perf <- (pa | pb) / (pc | pd) +
     plot_annotation(

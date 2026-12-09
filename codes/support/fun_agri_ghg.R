@@ -73,6 +73,16 @@ compute_cropland_ghg_dt <- function(dt, gwp_version = "AR6", consts = NULL) {
   nf   <- as.numeric(dt$n_fert_kg_ha)
   sf   <- as.numeric(dt$soc_flux_t_c_ha_yr)
 
+  n_active      <- sum(is_active)
+  n_na_nfert    <- sum(is_active & !is.finite(nf))
+  n_na_soc_flux <- sum(is_active & !is.finite(sf))
+  if (n_na_nfert > 0L || n_na_soc_flux > 0L) {
+    message(sprintf(
+      "  [fun_agri_ghg] Missing inputs on %d active rows: n_fert_kg_ha NA/non-finite=%d, soc_flux_t_c_ha_yr NA/non-finite=%d",
+      n_active, n_na_nfert, n_na_soc_flux
+    ))
+  }
+
   n_kg     <- data.table::fifelse(is_active & is.finite(nf), nf * a_ha, NA_real_)
   co2_soc  <- data.table::fifelse(is_active & is.finite(sf), -sf * a_ha * c_co2, NA_real_)
   n2o_dir  <- (n_kg / 1000) * ef1 * n_n2o
@@ -94,5 +104,10 @@ compute_cropland_ghg_dt <- function(dt, gwp_version = "AR6", consts = NULL) {
     ghg_cropland_ex_soc_co2e_t = ghg_ex,
     ghg_cropland_co2e_t        = ghg_tot
   )]
+  data.table::setattr(dt, "ghg_missing_audit", list(
+    n_active      = n_active,
+    n_na_nfert    = n_na_nfert,
+    n_na_soc_flux = n_na_soc_flux
+  ))
   dt
 }

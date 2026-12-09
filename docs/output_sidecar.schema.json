@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iiasa.ac.at/ibiom/schemas/output_sidecar.schema.json",
+  "title": "iBIOM Output Sidecar Metadata Schema (9-Group Principle 8)",
+  "description": "Formal JSON schema for companion .json sidecar files emitted by write_output_sidecar() in codes/support/fun_contracts.R.",
+  "type": "object",
+  "required": [
+    "identity",
+    "content",
+    "spatial",
+    "legend",
+    "lineage",
+    "uncertainty",
+    "validation",
+    "software",
+    "citation"
+  ],
+  "properties": {
+    "identity": {
+      "type": "object",
+      "required": ["product_name", "domain", "version", "file_name", "file_md5", "file_bytes", "created_utc"],
+      "properties": {
+        "product_name": { "type": "string" },
+        "domain": { "type": "string" },
+        "version": { "type": "string" },
+        "file_name": { "type": "string" },
+        "file_md5": { "type": ["string", "null"] },
+        "file_bytes": { "type": ["number", "null"] },
+        "created_utc": { "type": "string" }
+      }
+    },
+    "content": {
+      "type": "object",
+      "required": ["scenario", "nuts0_id", "period", "bands"],
+      "properties": {
+        "scenario": { "type": ["string", "null"] },
+        "nuts0_id": { "type": ["string", "null"] },
+        "period": { "type": ["string", "null"] },
+        "bands": {}
+      }
+    },
+    "spatial": {
+      "type": "object",
+      "properties": {
+        "crs_epsg": { "type": ["string", "null"] },
+        "grid_id_col": { "type": ["string", "null"] },
+        "unit_id": { "type": ["string", "null"] },
+        "resolution_m": { "type": ["array", "null"] },
+        "n_rows": { "type": ["integer", "number", "null"] }
+      }
+    },
+    "legend": {
+      "type": "object",
+      "required": ["class_table_file", "class_table_md5"],
+      "properties": {
+        "class_table_file": { "type": ["string", "null"] },
+        "class_table_md5": { "type": ["string", "null"] }
+      }
+    },
+    "lineage": {
+      "type": "object",
+      "required": ["run_id", "manifest_path", "git_commit", "git_branch", "config"],
+      "properties": {
+        "run_id": { "type": ["string", "null"] },
+        "manifest_path": { "type": ["string", "null"] },
+        "git_commit": { "type": ["string", "null"] },
+        "git_branch": { "type": ["string", "null"] },
+        "config": {}
+      }
+    },
+    "uncertainty": {
+      "type": "object",
+      "required": ["mode", "note"],
+      "properties": {
+        "mode": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "validation": {
+      "type": "object"
+    },
+    "software": {
+      "type": "object",
+      "required": ["r_version"],
+      "properties": {
+        "r_version": { "type": "string" }
+      }
+    },
+    "citation": {
+      "type": "string"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "KNOB REGISTRY for iBIOM_CropMapping (Cropland + Pasture-Livestock) WKUBE Routine.",
+    "KNOB REGISTRY for ibiom-eu-agrigrid (Cropland, Pasture-Livestock & Agri GHG) WKUBE Routine.",
     "Run `Rscript tools/gen_config.R` after editing this file to regenerate:",
     "  - config/knobs.generated.sh",
     "  - docs/routine_config.schema.json",

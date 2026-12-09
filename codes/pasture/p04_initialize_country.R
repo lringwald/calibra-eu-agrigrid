@@ -7,6 +7,13 @@ country_label <- if (nrow(c_row) == 1L) c_row$country_label[1L] else as.characte
 
 lum_file <- resolve_lum_raster(curr_year, lum_dir = lum_dir_resolved, input_dir = INPUT_DIR, must_exist = TRUE)
 check_file_hydrated(lum_file, check_magic = TRUE)
+curr_lum_source <- list(
+  path                   = lum_file,
+  basename               = basename(lum_file),
+  unmanaged_grass_ha     = NA_real_,
+  heterogeneous_grass_ha = NA_real_,
+  leftover_grass_ha      = NA_real_
+)
 
 message(sprintf("  [p04] LUM layer: %s", lum_file))
 

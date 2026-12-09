@@ -16,7 +16,7 @@ country_lkp <- load_lookup_csv(country_lookup_csv, req_cols = c("nuts0_id", "in_
 eu28_codes  <- as.character(country_lkp[in_eu28_lum == TRUE]$nuts0_id)
 
 fetch_eurostat_dt <- function(id, filters) {
-  df <- eurostat::get_eurostat(id = id, filters = filters, cache = FALSE, keepFlags = FALSE)
+  df <- eurostat::get_eurostat(id = id, filters = filters, cache = FALSE, keepFlags = TRUE)
   dt <- as.data.table(df)
   dt[, values := as.numeric(values)]
   if (!"flags" %in% names(dt)) dt[, flags := NA_character_]
@@ -135,7 +135,7 @@ assert_contract(
 cat("  Fetching Eurostat agr_r_milkpr (NUTS2 cow milk)...\n")
 mk <- fetch_eurostat_dt("agr_r_milkpr", list(time = as.character(target_years)))
 mk <- mk[nuts0_id %in% eu28_codes & nchar(geo) == 4L & !grepl("ZZ$", geo)]
-mk[, nuts2_id := harmonize_nuts2(geo)]
+mk[, nuts2_id := harmonize_nuts2_2021_to_2016(geo, nuts2_crosswalk_csv)]
 mk <- mk[, .(
   milk_cow_t_eurostat = if (all(is.na(values))) NA_real_ else sum(values * 1000, na.rm = TRUE),
   milk_flag = paste(unique(na.omit(flags)), collapse = ";")
@@ -175,6 +175,7 @@ out <- list(
 save_parquet_atomic(nuts2_livestock, eurostat_priors_lsk_pq_path)
 save_parquet_atomic(mk, eurostat_priors_milk_pq_path)
 save_parquet_atomic(mfa_w, eurostat_priors_mfa_pq_path)
+write_csv_atomic(fss_mapping_log, file.path(dirname(eurostat_priors_lsk_pq_path), "eurostat_fss_mapping_log.csv"))
 write_output_sidecar(
   data_path = eurostat_priors_lsk_pq_path, product_name = "eurostat_priors_nuts2_livestock",
   run_id = "raw_ingest", domain = "pasture",

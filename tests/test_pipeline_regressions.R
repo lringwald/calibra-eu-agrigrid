@@ -1133,8 +1133,10 @@ cat("PASS [18] Stage 11 unscaled fallback when minor crop lacks production targe
 # 19a: Verify Stage 11 derived GHG on e18 (Whea scaled adj=2.0, Soya unscaled adj=1.0, AR6 GWP_N2O=273)
 whea_rows <- e18$final_alloc[e18$final_alloc$crop_code == "Whea", ]
 stopifnot(
-  all(c("n_synth_applied_kg", "co2_soc_t", "n2o_synth_fert_direct_t", "n2o_synth_fert_indirect_t",
-        "n2o_synth_fert_total_t", "ghg_cropland_ex_soc_co2e_t", "ghg_cropland_co2e_t") %in% names(e18$final_alloc)),
+  all(c(
+    "n_synth_applied_kg", "co2_soc_t", "n2o_synth_fert_direct_t", "n2o_synth_fert_indirect_t",
+    "n2o_synth_fert_total_t", "ghg_cropland_ex_soc_co2e_t", "ghg_cropland_co2e_t"
+  ) %in% names(e18$final_alloc)),
   all(is.na(e18$final_alloc$ghg_cropland_co2e_t[e18$final_alloc$crop_code == "OthAgr"])),
   abs(sum(whea_rows$n_synth_applied_kg) - (40 * 160 + 40 * 240)) < 1e-8,
   abs(sum(whea_rows$co2_soc_t) - (-(40 * 0.2 + 40 * 0.4) * (44 / 12))) < 1e-4
@@ -1156,8 +1158,8 @@ on.exit(unlink(td_u, recursive = TRUE, force = TRUE), add = TRUE)
 g_u <- make_grid_id_1km(c(4500000, 4501000, 4502000), c(2800000, 2800000, 2800000))
 crop_u <- data.table(
   nuts0_id = c("AT", "AT", "AT"),
-  year     = c("2018", "2018", "2018"),
-  grid_id  = c(g_u[1L], g_u[2L], g_u[2L]),
+  year = c("2018", "2018", "2018"),
+  grid_id = c(g_u[1L], g_u[2L], g_u[2L]),
   x_laea_m = c(4500000, 4501000, 4501000),
   y_laea_m = c(2800000, 2800000, 2800000),
   crop_code = c("Whea", "Corn", "OthAgr"),
@@ -1168,8 +1170,8 @@ crop_u <- data.table(
 )
 past_u <- data.table(
   nuts0_id = c("AT", "AT"),
-  year     = c("2018", "2018"),
-  grid_id  = c(g_u[2L], g_u[3L]),
+  year = c("2018", "2018"),
+  grid_id = c(g_u[2L], g_u[3L]),
   x_laea_m = c(4501000, 4502000),
   y_laea_m = c(2800000, 2800000),
   area_ha = c(30, 80),
@@ -1196,4 +1198,124 @@ stopifnot(
   all(file.exists(res_u$cogs))
 )
 cat("PASS [19] Cropland Stage 11 GHG accounting & Stage 17 unified agri emissions (total + ex_soc)\n")
+
+## 20. Batch B Reporting & Publication compliance: registry, prose assertions, suite verify, tier banners
+td_rep <- tempfile("test_reporting_")
+dir.create(td_rep, recursive = TRUE, showWarnings = FALSE)
+on.exit(unlink(td_rep, recursive = TRUE, force = TRUE), add = TRUE)
+
+pq_ok <- file.path(td_rep, "suite_ok.parquet")
+save_parquet_atomic(data.table(x = 1:3), pq_ok)
+write_output_sidecar(data_path = pq_ok, product_name = "test_prod", run_id = "suite_A", domain = "cropland")
+verify_parquet_suite(pq_ok, expected_run_id = "suite_A", expected_domain = "cropland", require_sidecar = TRUE)
+bad_suite <- tryCatch(
+  {
+    verify_parquet_suite(pq_ok, expected_run_id = "suite_B", expected_domain = "cropland", require_sidecar = TRUE)
+    FALSE
+  },
+  error = function(e) grepl("Suite mismatch", conditionMessage(e))
+)
+stopifnot(isTRUE(bad_suite))
+
+assert_prose(TRUE, "valid claim", suite_id = "suite_A")
+bad_prose <- tryCatch(
+  {
+    assert_prose(FALSE, "failing claim", suite_id = "suite_A")
+    FALSE
+  },
+  error = function(e) grepl("Prose claim failed", conditionMessage(e))
+)
+stopifnot(isTRUE(bad_prose))
+
+rg <- new_results_registry()
+rg <- reg_add(rg, "area_km2", 1234.56, "km2", 1L, "test_obj", "suite_A")
+dup_reg <- tryCatch(
+  {
+    reg_add(rg, "area_km2", 999, "km2", 1L, "test_obj", "suite_A")
+    FALSE
+  },
+  error = function(e) grepl("Duplicate registry key", conditionMessage(e))
+)
+stopifnot(isTRUE(dup_reg))
+reg_csv <- file.path(td_rep, "reg.csv")
+write_results_registry(rg, reg_csv)
+stopifnot(file.exists(reg_csv), nrow(fread(reg_csv)) == 1L)
+
+bn <- format_tier_banner("working_draft", suite_id = "suite_A", bundle_name = "b.rds", git_commit = "abcdef123")
+stopifnot(grepl("Working Draft", bn), grepl("suite_A", bn), grepl("abcdef1", bn))
+bad_tier <- tryCatch(
+  {
+    format_tier_banner("invalid_tier", suite_id = "suite_A")
+    FALSE
+  },
+  error = function(e) grepl("Unknown tier", conditionMessage(e))
+)
+stopifnot(isTRUE(bad_tier))
+
+stopifnot(
+  file.exists(file.path(out_e2e, "report", "cropland_results_registry.csv")),
+  file.exists(file.path(out_e2e, "report", "pasture_results_registry.csv")),
+  any(grepl("Document Tier:", readLines(file.path(out_e2e, "report", sprintf("%s_cropland_run_report.md", tag_e2e))))),
+  any(grepl("Technical Appendix", readLines(file.path(out_e2e, "report", sprintf("%s_cropland_run_report.md", tag_e2e))))),
+  any(grepl("Document Tier:", readLines(file.path(out_e2e, "report", sprintf("%s_pasture_run_report.md", tag_e2e))))),
+  any(grepl("Technical Appendix", readLines(file.path(out_e2e, "report", sprintf("%s_pasture_run_report.md", tag_e2e))))),
+  !any(grepl("images/results_", readLines("codes/16_run_report.R"), fixed = TRUE)),
+  any(grepl("country_diag", readLines("codes/13_summarise.R"), fixed = TRUE))
+)
+cat("PASS [20] Reporting & Publication compliance: registry, prose assertions, suite verify, tier banners, no images/results_ overwrite\n")
+
+## 21. Batch C Lineage, Source Cards, Sidecar Schema, Variants & Cropland Ledger / SimU GHG
+sc_schema <- jsonlite::read_json("docs/output_sidecar.schema.json")
+stopifnot(all(c("identity", "content", "spatial", "legend", "lineage", "uncertainty", "validation", "software", "citation") %in% names(sc_schema$properties)))
+
+var_tbl <- data.table::fread("config/variants.csv")
+stopifnot(all(c("variant_id", "changed_setting", "main_value", "variant_value", "kind", "purpose") %in% names(var_tbl)), "main" %in% var_tbl$variant_id)
+
+cl_ldg_path <- file.path(out_e2e, "report", "cropland_conservation_ledger.csv")
+stopifnot(file.exists(cl_ldg_path))
+cl_ldg <- data.table::fread(cl_ldg_path)
+stopifnot(all(c("stage", "nuts0_id", "year", "quantity", "unit", "value", "ref_value", "rel_diff") %in% names(cl_ldg)), nrow(cl_ldg) >= 2L)
+
+stopifnot(
+  any(grepl("one_kmID_master_mapping_2026-11-27c\\.parquet", readLines("SOURCES.md"))),
+  any(grepl("\\| Stage \\| Component \\| Kind", readLines("PIPELINE_LINEAGE.md")))
+)
+
+## Verify 15_aggregate_simu_lu.R preserves extensive GHG columns in simu_summary
+td_s15 <- tempfile("test_s15_ghg_")
+dir.create(file.path(td_s15, "aggregated"), recursive = TRUE, showWarnings = FALSE)
+on.exit(unlink(td_s15, recursive = TRUE, force = TRUE), add = TRUE)
+write_csv_atomic(data.table(grid_id = "1kmE4500N2800", simu_id = 101L), file.path(td_s15, "cell_simu.csv"))
+save_rds_atomic(data.table(simu_id = 101L, ALLCOLROW = "CR1", ALLCOUNTRY = "Austria", AltiClass = "A1", SlpClass = "S1", SoilClass = "SO1", AezClass = "AEZ1"),
+                file.path(td_s15, "simu_map.rds"))
+e15 <- new.env(parent = globalenv())
+e15$RESULT_TAG <- "t_s15"
+e15$OUTPUT_DIR <- td_s15
+e15$PREFER_LEGACY_SIMU_XWALK <- TRUE
+e15$extra_vars <- c("n_fert_kg_ha", "irri_water_mm", "soc_t_c_ha", "soc_flux_t_c_ha_yr")
+e15$country_lookup_csv <- "./codes/support/dictionaries/country_nuts0_lookup.csv"
+e15$lum_crop_classes_csv <- "./codes/support/dictionaries/lum_crop_classes.csv"
+e15$cropland_layer_catalogue_csv <- "./codes/support/dictionaries/cropland_layer_catalogue.csv"
+e15$cell_simu_map_path <- file.path(td_s15, "cell_simu.csv")
+e15$simu_map_path <- file.path(td_s15, "simu_map.rds")
+e15$get_output_dir <- function() td_s15
+e15$agg_res <- list(
+  run_id = "t_s15",
+  crop_summary = data.table(nuts0_id = "AT", year = "2018", crop_code = "Whea"),
+  final_alloc = data.table(
+    nuts0_id = "AT", year = "2018", grid_id = "1kmE4500N2800",
+    crop_code = "Whea", mgmt_class = "M1.rf", area_km2 = 0.5,
+    yield_t_ha = 5.0, n_fert_kg_ha = 80, irri_water_mm = 0, soc_t_c_ha = 35, soc_flux_t_c_ha_yr = 0.1,
+    n_synth_applied_kg = 4000, co2_soc_t = -18.33, n2o_synth_fert_direct_t = 0.0628,
+    n2o_synth_fert_indirect_t = 0.0204, n2o_synth_fert_total_t = 0.0832,
+    ghg_cropland_ex_soc_co2e_t = 22.71, ghg_cropland_co2e_t = 4.38
+  )
+)
+sys.source("./codes/15_aggregate_simu_lu.R", envir = e15)
+stopifnot(
+  all(c("co2_soc_t", "ghg_cropland_ex_soc_co2e_t", "ghg_cropland_co2e_t") %in% names(e15$simu_summary)),
+  abs(sum(e15$simu_summary$ghg_cropland_co2e_t) - 4.38) < 1e-9,
+  abs(sum(e15$simu_summary$co2_soc_t) - (-18.33)) < 1e-9
+)
+cat("PASS [21] Lineage P14.4, Source Cards, Sidecar Schema, Variants, Cropland Ledger & SimU GHG\n")
 cat("\nALL PIPELINE REGRESSION TESTS PASSED.\n")

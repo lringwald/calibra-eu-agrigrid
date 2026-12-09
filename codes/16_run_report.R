@@ -46,7 +46,7 @@ commit_date <- git_cmd("log", "-1", "--format=%cd", "--date=short")[1]
 remote      <- sub("[.]git$", "", sub("^git@github.com:", "https://github.com/", git_cmd("remote", "get-url", "origin")[1]))
 commit_url  <- paste0(remote, "/commit/", commit)
 
-## Load explicit run-scoped bundles (reuse in-memory if available, else .rds / .parquet)
+## Load explicit run-scoped bundles (reuse in-memory if available, else .rds / verified .parquet)
 agg_res <- if (exists("agg_res", inherits = TRUE) && is.list(agg_res) && identical(agg_res$run_id, RESULT_TAG)) {
   agg_res
 } else {
@@ -55,12 +55,21 @@ agg_res <- if (exists("agg_res", inherits = TRUE) && is.list(agg_res) && identic
     readRDS(agg_path)
   } else {
     agg_dir_16 <- file.path(out_base_16, "aggregated")
+    pq_crop_s <- verify_parquet_suite(file.path(agg_dir_16, sprintf("%s_cropland_crop_summary.parquet", RESULT_TAG)), RESULT_TAG, "cropland")
+    pq_irri_s <- verify_parquet_suite(file.path(agg_dir_16, sprintf("%s_cropland_irri_summary.parquet", RESULT_TAG)), RESULT_TAG, "cropland")
+    pq_alloc  <- verify_parquet_suite(file.path(agg_dir_16, sprintf("%s_cropland_alloc.parquet", RESULT_TAG)), RESULT_TAG, "cropland")
+    pq_cdiag  <- file.path(agg_dir_16, sprintf("%s_cropland_country_diag.parquet", RESULT_TAG))
+    cdiag_dt <- if (file.exists(pq_cdiag)) {
+      data.table::as.data.table(arrow::read_parquet(verify_parquet_suite(pq_cdiag, RESULT_TAG, "cropland")))
+    } else {
+      data.table::data.table(nuts0_id = character(), year = character(), raster_table_max_rel_diff = numeric(), prior_kl_div = numeric())
+    }
     list(
       run_id       = RESULT_TAG,
-      crop_summary = arrow::read_parquet(file.path(agg_dir_16, sprintf("%s_cropland_crop_summary.parquet", RESULT_TAG))),
-      irri_summary = arrow::read_parquet(file.path(agg_dir_16, sprintf("%s_cropland_irri_summary.parquet", RESULT_TAG))),
-      final_alloc  = arrow::read_parquet(file.path(agg_dir_16, sprintf("%s_cropland_alloc.parquet", RESULT_TAG))),
-      country_diag = data.table::data.table(nuts0_id = character(), year = character(), raster_table_max_rel_diff = numeric(), prior_kl_div = numeric())
+      crop_summary = arrow::read_parquet(pq_crop_s),
+      irri_summary = arrow::read_parquet(pq_irri_s),
+      final_alloc  = arrow::read_parquet(pq_alloc),
+      country_diag = cdiag_dt
     )
   }
 }
@@ -155,8 +164,8 @@ if (nrow(a_crops) > 0L) {
 }
 
 run_year <- paste(sort(unique(show_all$year)), collapse = ", ")
-fmt      <- function(x, d = 0) formatC(x, format = "f", digits = d, big.mark = ",")
-pct      <- function(a, b) ifelse(b > 0, 100 * a / b, NA_real_)
+fmt      <- fmt_num
+pct      <- fmt_pct
 md_table <- function(df, align = NULL) paste(knitr::kable(df, format = "pipe", align = align), collapse = "\n")
 
 #### target fulfilment tables -----------------------------------------------
@@ -264,7 +273,7 @@ simu_obj <- if (exists("simu_out", inherits = TRUE) && is.list(simu_out) && iden
   if (file.exists(simu_file)) {
     readRDS(simu_file)
   } else if (file.exists(simu_pq_gl)) {
-    list(run_id = RESULT_TAG, globiom_lu = arrow::read_parquet(simu_pq_gl))
+    list(run_id = RESULT_TAG, globiom_lu = arrow::read_parquet(verify_parquet_suite(simu_pq_gl, RESULT_TAG, "cropland")))
   } else {
     warning("[16_run_report] SimU/GLOBIOM aggregation output not found; omitting Section 5.")
     NULL
@@ -294,28 +303,28 @@ if (file.exists(plot_target_src)) {
   bar_plot <- function(df, x, title, ylab, fill) {
     ggplot2::ggplot(df, ggplot2::aes(x = stats::reorder({{ x }}, pct), y = pct)) +
       ggplot2::geom_col(fill = fill) +
-      ggplot2::geom_hline(yintercept = 100, linetype = "dashed", colour = "red") +
+      ggplot2::geom_hline(yintercept = 100, linetype = "dashed", colour = IBIOM_PALETTE$accent) +
       ggplot2::labs(title = title, x = NULL, y = ylab) +
       ggplot2::coord_cartesian(ylim = c(0, max(105, max(df$pct, na.rm = TRUE)))) +
-      ggplot2::theme_bw() +
+      theme_ibiom() +
       ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1))
   }
   by_crop <- function(df, tgt, fin) df %>% dplyr::group_by(crop_code) %>%
     dplyr::summarise(pct = pct(sum({{ fin }}), sum({{ tgt }})), .groups = "drop")
 
   fig_rows <- list(
-    bar_plot(dplyr::filter(area_country, nuts0_id != "ALL"), nuts0_id, "Area: final as % of target, by country", "% of target", "steelblue") +
+    bar_plot(dplyr::filter(area_country, nuts0_id != "ALL"), nuts0_id, "Area: final as % of target, by country", "% of target", IBIOM_PALETTE$primary) +
       (if (multi_yr) ggplot2::facet_wrap(~ year) else NULL) |
-      bar_plot(by_crop(dplyr::filter(crop_tab, year == map_year), target_area_km2, final_area_km2) %>% dplyr::filter(!is.na(pct)), crop_code, "Area: by crop", "% of target", "darkgreen"),
-    bar_plot(dplyr::filter(prod_country, nuts0_id != "ALL"), nuts0_id, "Production: final as % of target, by country", "% of target", "steelblue") +
+      bar_plot(by_crop(dplyr::filter(crop_tab, year == map_year), target_area_km2, final_area_km2) %>% dplyr::filter(!is.na(pct)), crop_code, "Area: by crop", "% of target", IBIOM_PALETTE$secondary),
+    bar_plot(dplyr::filter(prod_country, nuts0_id != "ALL"), nuts0_id, "Production: final as % of target, by country", "% of target", IBIOM_PALETTE$primary) +
       (if (multi_yr) ggplot2::facet_wrap(~ year) else NULL) |
-      bar_plot(by_crop(dplyr::filter(crop_tab, year == map_year), target_prod_kt, final_prod_kt) %>% dplyr::filter(!is.na(pct)), crop_code, "Production: by crop", "% of target", "darkgreen")
+      bar_plot(by_crop(dplyr::filter(crop_tab, year == map_year), target_prod_kt, final_prod_kt) %>% dplyr::filter(!is.na(pct)), crop_code, "Production: by crop", "% of target", IBIOM_PALETTE$secondary)
   )
   if (nrow(irri_tab) > 0L) {
     fig_rows[[3L]] <-
-      bar_plot(dplyr::filter(irri_country, nuts0_id != "ALL", !is.na(pct)), nuts0_id, "Irrigated area: final as % of target, by country", "% of target", "steelblue") +
+      bar_plot(dplyr::filter(irri_country, nuts0_id != "ALL", !is.na(pct)), nuts0_id, "Irrigated area: final as % of target, by country", "% of target", IBIOM_PALETTE$primary) +
         (if (multi_yr) ggplot2::facet_wrap(~ year) else NULL) |
-      bar_plot(by_crop(dplyr::filter(irri_tab, year == map_year), target_irri_km2, final_irri_km2) %>% dplyr::filter(!is.na(pct)), crop_code, "Irrigated area: by crop", "% of target", "darkgreen")
+      bar_plot(by_crop(dplyr::filter(irri_tab, year == map_year), target_irri_km2, final_irri_km2) %>% dplyr::filter(!is.na(pct)), crop_code, "Irrigated area: by crop", "% of target", IBIOM_PALETTE$secondary)
   }
   fig_targets <- patchwork::wrap_plots(fig_rows, ncol = 1L)
   ggsave_atomic(file.path(fig_dir, "01_target_fulfilment.png"), fig_targets, width = 3840, height = 2700, units = "px", dpi = 300)
@@ -331,13 +340,13 @@ scatter_df <- dplyr::bind_rows(
 
 if (nrow(scatter_df) > 0L) {
   fig_scatter <- ggplot2::ggplot(scatter_df, ggplot2::aes(target, final)) +
-    ggplot2::geom_abline(slope = 1, intercept = 0, colour = "red", linetype = "dashed") +
-    ggplot2::geom_point(alpha = 0.6, size = 1.2, colour = "steelblue") +
+    ggplot2::geom_abline(slope = 1, intercept = 0, colour = IBIOM_PALETTE$accent, linetype = "dashed") +
+    ggplot2::geom_point(alpha = 0.6, size = 1.2, colour = IBIOM_PALETTE$primary) +
     ggplot2::scale_x_log10(labels = scales::label_comma()) +
     ggplot2::scale_y_log10(labels = scales::label_comma()) +
     ggplot2::facet_wrap(~ what, scales = "free") +
     ggplot2::labs(title = "Final vs target per country x crop (log scales, dashed = 1:1)", x = "Target", y = "Final") +
-    ggplot2::theme_bw()
+    theme_ibiom()
   ggsave_atomic(file.path(fig_dir, "02_target_vs_final_scatter.png"), fig_scatter, width = 3840, height = 1400, units = "px", dpi = 300)
 }
 
@@ -367,22 +376,22 @@ ggsave_atomic(file.path(fig_dir, "04_yield_shifter_heatmap.png"), fig_shift, wid
 
 if (any(crop_tab$adj_factor > 0, na.rm = TRUE)) {
   fig_hist <- ggplot2::ggplot(dplyr::filter(crop_tab, adj_factor > 0), ggplot2::aes(adj_factor)) +
-    ggplot2::geom_histogram(bins = 40, fill = "steelblue", colour = "white") +
-    ggplot2::geom_vline(xintercept = shift_lim, colour = "red", linetype = "dashed") +
+    ggplot2::geom_histogram(bins = 40, fill = IBIOM_PALETTE$primary, colour = "white") +
+    ggplot2::geom_vline(xintercept = shift_lim, colour = IBIOM_PALETTE$accent, linetype = "dashed") +
     ggplot2::geom_vline(xintercept = 1, colour = "grey30") +
     ggplot2::scale_x_log10(breaks = c(0.1, 0.2, 0.5, 1, 2, 5)) +
     ggplot2::labs(title = "Distribution of yield shifters (all country x crop)", x = "Shifter (log scale)", y = "Count") +
-    ggplot2::theme_bw()
+    theme_ibiom()
   ggsave_atomic(file.path(fig_dir, "05_yield_shifter_histogram.png"), fig_hist, width = 2400, height = 1200, units = "px", dpi = 300)
 }
 
 if (!is.null(simu_cov)) {
   fig_simu <- ggplot2::ggplot(simu_cov, ggplot2::aes(stats::reorder(nuts0_id, pct), pct)) +
-    ggplot2::geom_col(fill = "steelblue") +
-    ggplot2::geom_hline(yintercept = 100, linetype = "dashed", colour = "red") +
+    ggplot2::geom_col(fill = IBIOM_PALETTE$primary) +
+    ggplot2::geom_hline(yintercept = 100, linetype = "dashed", colour = IBIOM_PALETTE$accent) +
     ggplot2::coord_cartesian(ylim = c(min(75, min(simu_cov$pct)), max(102, max(simu_cov$pct)))) +
     ggplot2::labs(title = "Area in SimU/LU aggregation as % of 1 km grid result (incl. OthAgr)", x = NULL, y = "%") +
-    ggplot2::theme_bw()
+    theme_ibiom()
   ggsave_atomic(file.path(fig_dir, "06_simu_area_coverage.png"), fig_simu, width = 3000, height = 1200, units = "px", dpi = 300)
 }
 
@@ -446,15 +455,13 @@ if (maps_ok) {
                 `Soy & pulses` = "#1b9e77", Other = "#9e9e9e")
   ov_panel <- function(fill_aes, scale, title) {
     ggplot2::ggplot() +
-      ggplot2::geom_sf(data = bg, fill = "grey93", colour = NA) +
+      ggplot2::geom_sf(data = bg, fill = IBIOM_PALETTE$land_bg, colour = NA) +
       ggplot2::geom_raster(data = map_all, ggplot2::aes(x, y, fill = {{ fill_aes }})) +
-      ggplot2::geom_sf(data = bg, fill = NA, colour = "grey45", linewidth = 0.15) +
+      ggplot2::geom_sf(data = bg, fill = NA, colour = IBIOM_PALETTE$border, linewidth = 0.15) +
       scale +
       ggplot2::coord_sf(crs = 3035, xlim = xlim, ylim = ylim, expand = FALSE, datum = NA) +
       ggplot2::labs(title = title, x = NULL, y = NULL) +
-      ggplot2::theme_void(base_size = 10) +
-      ggplot2::theme(plot.title = ggplot2::element_text(face = "bold", hjust = 0.02), legend.position = "right",
-                     panel.background = ggplot2::element_rect(fill = "#dfe9f2", colour = NA))
+      theme_ibiom_map(10)
   }
   map_all[, dominant := factor(dominant, levels = names(grp_cols))]
   p1 <- ov_panel(dominant, ggplot2::scale_fill_manual(values = grp_cols, name = NULL, drop = FALSE), "Dominant crop")
@@ -499,8 +506,7 @@ if (maps_ok) {
     )
     p7 <- ov_panel(
       pmax(pmin(-dOCPD * 44 / 12, docpd_cap * 44 / 12), -docpd_cap * 44 / 12),
-      ggplot2::scale_fill_gradient2(
-        low = "#2166ac", mid = "white", high = "#b2182b", midpoint = 0,
+      scale_fill_ibiom_div(
         limits = c(-docpd_cap, docpd_cap) * 44 / 12,
         name = "t CO2/ha/yr", na.value = NA
       ),
@@ -517,11 +523,6 @@ if (maps_ok) {
 }
 
 n_ctry <- length(unique(show_all$nuts0_id))
-if (n_ctry >= 20L && dir.exists("images")) {
-  for (fig in c("00_eu_overview.png", "09_eu_water_soil_carbon.png", "01_target_fulfilment.png", "07_map_irrigation_fulfilment.png", "08_map_yield_shifter.png")) {
-    if (file.exists(file.path(fig_dir, fig))) copy_file_atomic(file.path(fig_dir, fig), file.path("images", paste0("results_", fig)))
-  }
-}
 
 irri_miss <- if (nrow(irri_tab) > 0L) irri_tab %>% dplyr::filter(!irri_met) %>% dplyr::arrange(irri_pct) else irri_tab
 irri_miss_md <- if (nrow(irri_miss) > 0L) {
@@ -559,21 +560,112 @@ vars_md <- vars_joined %>% dplyr::transmute(
   `OCPD/dOCPD missing (% area)` = fmt_opt(get_num_col(vars_joined, "pct_na_ocpd"), 1)
 )
 
+## Prose assertions & Results Registry (reporting-publication.md Principle 1)
+assert_prose(nrow(crop_tab) > 0L, "Cropland report has at least one country x crop entry", suite_id = RESULT_TAG)
+assert_prose(
+  all(is.na(country_diag$raster_table_max_rel_diff) | country_diag$raster_table_max_rel_diff <= 1e-4),
+  "All verified cropland COGs pass <= 1e-4 table conservation",
+  suite_id = RESULT_TAG
+)
+
+eu_area_row <- dplyr::filter(area_country, nuts0_id == "ALL")
+eu_prod_row <- dplyr::filter(prod_country, nuts0_id == "ALL")
+eu_irri_row <- dplyr::filter(irri_country, nuts0_id == "ALL")
+adj_pos_reg <- crop_tab$adj_factor[is.finite(crop_tab$adj_factor)]
+max_cog_err <- if (nrow(country_diag) > 0L && any(!is.na(country_diag$raster_table_max_rel_diff))) {
+  max(country_diag$raster_table_max_rel_diff, na.rm = TRUE)
+} else NA_real_
+
+variant_id_rep <- Sys.getenv("VARIANT_ID", "main")
+if (!nzchar(variant_id_rep)) variant_id_rep <- "main"
+
+reg_c <- new_results_registry()
+reg_c <- reg_add(reg_c, "n_countries", n_ctry, "countries", 0L, "area_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "n_failed", length(failed), "files", 0L, "failed_files", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "n_crop_entries", nrow(crop_tab), "entries", 0L, "crop_tab", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "area_target_km2", eu_area_row$target[1L], "km2", 1L, "area_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "area_final_km2", eu_area_row$final[1L], "km2", 1L, "area_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "area_pct", eu_area_row$pct[1L], "%", 2L, "area_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "prod_target_kt", eu_prod_row$target[1L], "1000 t", 1L, "prod_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "prod_final_kt", eu_prod_row$final[1L], "1000 t", 1L, "prod_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "prod_pct", eu_prod_row$pct[1L], "%", 2L, "prod_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "irri_target_km2", eu_irri_row$target[1L], "km2", 1L, "irri_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "irri_final_km2", eu_irri_row$final[1L], "km2", 1L, "irri_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "irri_pct", eu_irri_row$pct[1L], "%", 2L, "irri_country", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "yield_shifter_median", if (length(adj_pos_reg) > 0L) stats::median(adj_pos_reg) else NA_real_, "ratio", 3L, "crop_tab", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "yield_shifter_min", if (length(adj_pos_reg) > 0L) min(adj_pos_reg) else NA_real_, "ratio", 3L, "crop_tab", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "yield_shifter_max", if (length(adj_pos_reg) > 0L) max(adj_pos_reg) else NA_real_, "ratio", 3L, "crop_tab", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "n_shifter_flagged", nrow(shift_flag), "entries", 0L, "shift_flag", RESULT_TAG, variant_id_rep)
+reg_c <- reg_add(reg_c, "max_cog_rel_diff", max_cog_err, "rel_diff", 2L, "country_diag", RESULT_TAG, variant_id_rep)
+write_results_registry(reg_c, file.path(rep_dir, "cropland_results_registry.csv"))
+
+## Cropland conservation ledger (mirroring pasture's conservation_ledger.csv)
+ledger_rows <- list()
+ac_ctry <- dplyr::filter(area_country, nuts0_id != "ALL")
+for (i in seq_len(nrow(ac_ctry))) {
+  ledger_rows[[length(ledger_rows) + 1L]] <- new_ledger_entry(
+    "09_area_matching", ac_ctry$nuts0_id[i], ac_ctry$year[i],
+    "crop_area_km2", "km2", ac_ctry$final[i], ac_ctry$target[i],
+    sprintf("%d/%d crops met within tol=%.1e", ac_ctry$met[i], ac_ctry$crops[i], tol)
+  )
+}
+pc_ctry <- dplyr::filter(prod_country, nuts0_id != "ALL")
+for (i in seq_len(nrow(pc_ctry))) {
+  ledger_rows[[length(ledger_rows) + 1L]] <- new_ledger_entry(
+    "11_production_matching", pc_ctry$nuts0_id[i], pc_ctry$year[i],
+    "crop_prod_kt", "1000 t", pc_ctry$final[i], pc_ctry$target[i],
+    sprintf("%d/%d crops met within tol=%.1e", pc_ctry$met[i], pc_ctry$crops[i], tol)
+  )
+}
+ic_ctry <- dplyr::filter(irri_country, nuts0_id != "ALL", !is.na(target), target > 0)
+for (i in seq_len(nrow(ic_ctry))) {
+  ledger_rows[[length(ledger_rows) + 1L]] <- new_ledger_entry(
+    "10_irrigation_matching", ic_ctry$nuts0_id[i], ic_ctry$year[i],
+    "irri_area_km2", "km2", ic_ctry$final[i], ic_ctry$feasible[i],
+    sprintf("raw target=%.2f km2; %d/%d crops met", ic_ctry$target[i], ic_ctry$met[i], ic_ctry$crops[i])
+  )
+}
+if (nrow(country_diag) > 0L) {
+  for (i in seq_len(nrow(country_diag))) {
+    rd <- country_diag$raster_table_max_rel_diff[i]
+    if (!is.na(rd)) {
+      e_cog <- new_ledger_entry(
+        "12_country_outputs", country_diag$nuts0_id[i], country_diag$year[i],
+        "cog_vs_table_max_rel_diff", "rel_diff", rd, 0,
+        "COG vs table conservation check (threshold <= 1e-4)"
+      )
+      e_cog$rel_diff <- rd
+      ledger_rows[[length(ledger_rows) + 1L]] <- e_cog
+    }
+  }
+}
+cropland_ledger <- if (length(ledger_rows) > 0L) {
+  data.table::rbindlist(ledger_rows, use.names = TRUE, fill = TRUE)
+} else {
+  data.table::data.table(stage = character(), nuts0_id = character(), year = character(),
+                         quantity = character(), unit = character(), value = numeric(),
+                         ref_value = numeric(), rel_diff = numeric(), note = character())
+}
+write_csv_atomic(cropland_ledger, file.path(rep_dir, "cropland_conservation_ledger.csv"))
+
 ## Persist structured report bundle
 report_objs <- list(
-  run_id       = RESULT_TAG,
-  crop_tab     = crop_tab,
-  irri_tab     = irri_tab,
-  irri_miss    = irri_miss,
-  area_country = area_country,
-  prod_country = prod_country,
-  irri_country = irri_country,
-  vars_country = vars_country,
-  na_country   = na_country,
-  simu_cov     = simu_cov,
-  country_diag = country_diag,
-  shift_flag   = shift_flag,
-  shift_watch  = shift_watch
+  run_id              = RESULT_TAG,
+  variant_id          = variant_id_rep,
+  crop_tab            = crop_tab,
+  irri_tab            = irri_tab,
+  irri_miss           = irri_miss,
+  area_country        = area_country,
+  prod_country        = prod_country,
+  irri_country        = irri_country,
+  vars_country        = vars_country,
+  na_country          = na_country,
+  simu_cov            = simu_cov,
+  country_diag        = country_diag,
+  conservation_ledger = cropland_ledger,
+  shift_flag          = shift_flag,
+  shift_watch         = shift_watch,
+  results_registry    = reg_c
 )
 save_rds_atomic(report_objs, file.path(rep_dir, "cropland_report_objects.rds"))
 
@@ -634,8 +726,65 @@ shift_bullet <- if (length(adj_pos) > 0L) {
           nrow(shift_flag), nrow(crop_tab), shift_lim[1], shift_lim[2], flag_txt)
 } else NULL
 
+man_c <- if (exists("manifest", inherits = TRUE) && is.list(manifest) && identical(manifest$run_id, RESULT_TAG)) {
+  manifest
+} else {
+  cm_json <- file.path(out_base_16, "cropland_run_manifest.json")
+  if (file.exists(cm_json)) jsonlite::read_json(cm_json) else list()
+}
+
+app_c_lines <- c(
+  "## 6. Technical Appendix (Generated from Manifest)",
+  "",
+  "### 6.1 Identity & Registry",
+  "",
+  sprintf("* **Suite ID:** `%s` | **Variant ID:** `%s` | **Results registry:** `cropland_results_registry.csv` (%d keys) | **Ledger:** `cropland_conservation_ledger.csv` (%d rows)",
+          RESULT_TAG, variant_id_rep, nrow(reg_c), nrow(cropland_ledger)),
+  sprintf("* **Code:** branch `%s`, commit `%s`%s", branch, substr(commit, 1, 7), if (dirty) " (uncommitted changes)" else ""),
+  "",
+  "### 6.2 Solver & Algorithmic Settings",
+  "",
+  sprintf("* **Target fulfilment tolerance:** `%.1e` | **Yield shifter flag limits:** `[%g, %g]` (watch `[%g, %g]`)",
+          tol, shift_lim[1], shift_lim[2], shift_warn[1], shift_warn[2]),
+  if (!is.null(man_c$engine_cascade_core) && length(man_c$engine_cascade_core) > 0L) {
+    eng_c <- man_c$engine_cascade_core
+    sprintf("* **Downscaling solver:** `cascadecore::downscale` v%s (%s, commit `%s`)",
+            eng_c$version %||% "unknown", eng_c$source %||% "unknown",
+            if (is.null(eng_c$commit) || is.na(eng_c$commit)) "vendored" else substr(as.character(eng_c$commit), 1L, 7L))
+  } else {
+    "* **Downscaling solver:** `cascadecore::downscale`"
+  },
+  ""
+)
+if (!is.null(man_c$input_files) && length(man_c$input_files) > 0L) {
+  in_f <- unlist(man_c$input_files)
+  in_m <- if (!is.null(man_c$input_md5)) unlist(man_c$input_md5) else rep(NA_character_, length(in_f))
+  if (length(in_m) != length(in_f)) in_m <- rep(NA_character_, length(in_f))
+  in_df <- data.frame(Input = basename(in_f), MD5 = in_m, stringsAsFactors = FALSE)
+  app_c_lines <- c(app_c_lines, "### 6.3 Input Datasets & Checksums", "", md_table(in_df), "")
+}
+soft_c <- ext_soft_versions()
+app_c_lines <- c(
+  app_c_lines,
+  "### 6.4 Software & Geospatial Stack",
+  "",
+  sprintf("* `%s`, `terra %s`, `sf %s`, `data.table %s`, `arrow %s`, `GDAL %s`, `PROJ %s`, `GEOS %s`",
+          R.version.string, as.character(packageVersion("terra")), as.character(packageVersion("sf")),
+          as.character(packageVersion("data.table")), as.character(packageVersion("arrow")),
+          soft_c$gdal %||% "n/a", soft_c$proj %||% "n/a", soft_c$geos %||% "n/a"),
+  ""
+)
+if (!is.null(man_c$fallbacks) && length(man_c$fallbacks) > 0L) {
+  fb_c_dt <- data.table::rbindlist(lapply(man_c$fallbacks, as.data.frame), use.names = TRUE, fill = TRUE)
+  if (nrow(fb_c_dt) > 0L) {
+    app_c_lines <- c(app_c_lines, "### 6.5 Fallbacks Logged", "", md_table(fb_c_dt), "")
+  }
+}
+
 L <- c(
   sprintf("# Cropland distribution downscaling - run report `%s`", RESULT_TAG),
+  "",
+  format_tier_banner(suite_id = RESULT_TAG, bundle_name = "cropland_report_objects.rds", git_commit = commit),
   "",
   sprintf("**Year:** %s &nbsp;|&nbsp; **Countries:** %d &nbsp;|&nbsp; **Report created:** %s", run_year, n_ctry, format(Sys.Date())),
   "",
@@ -706,7 +855,8 @@ L <- c(
     img_md("06_simu_area_coverage.png", "SimU coverage"),
     md_table(simu_cov %>% dplyr::transmute(Country = nuts0_id, `1 km grid (km2)` = fmt(grid_km2), `SimU/LU (km2)` = fmt(simu_km2), `% of grid` = fmt(pct, 1)), align = c("l", rep("r", 3))),
     ""
-  )
+  ),
+  app_c_lines
 )
 
 md_path <- file.path(rep_dir, sprintf("%s_cropland_run_report.md", RESULT_TAG))

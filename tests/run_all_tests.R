@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # =============================================================================
-# Unified test runner for iBIOM_CropMapping
+# Unified test runner for ibiom-eu-agrigrid
 # =============================================================================
 
 suites <- c(

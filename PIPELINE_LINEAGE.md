@@ -1,6 +1,6 @@
 # Pipeline Lineage (`PIPELINE_LINEAGE.md`)
 
-Provenance and control-flow lineage for `iBIOM_CropMapping` (unified Cropland & Pasture-Livestock downscaling repository). See [`docs/rename_manifest.csv`](docs/rename_manifest.csv) for all harmonized identifiers and [`SOURCES.md`](SOURCES.md) for raw dataset provenance.
+Provenance and control-flow lineage for `ibiom-eu-agrigrid` (`iBIOM-EU-AgriGrid`, unified Cropland, Pasture-Livestock & Agricultural GHG downscaling repository). See [`docs/rename_manifest.csv`](docs/rename_manifest.csv) for all harmonized identifiers and [`SOURCES.md`](SOURCES.md) for raw dataset provenance.
 
 ---
 
@@ -10,21 +10,34 @@ Provenance and control-flow lineage for `iBIOM_CropMapping` (unified Cropland & 
   codes/support/fun_contracts.R     Atomic I/O, hydration checks, COG (FLT4S, NA=-9999), Parquet, 9-group JSON
          │                          sidecars, boundary adapters, non-self-contained HTML rendering, cascade-core loader
          ▼
-  codes/01_settings.R               Multi-root path resolution, 11 dictionaries (codes/support/dictionaries/*.csv)
+  codes/support/fun_reporting.R     Document Tier banners, Results Registry, prose assertions, verify_parquet_suite(),
+         │                          shared house-style themes/palettes (IBIOM_PALETTE, theme_ibiom, theme_ibiom_map)
+         ▼
+  codes/support/fun_agri_ghg.R      IPCC 2019 Tier 1 synthetic N2O + mineral SOC CO2 accounting (Cropland + Unified)
+         ▼
+  codes/01_settings.R               Multi-root path resolution, 12 dictionaries (codes/support/dictionaries/*.csv)
          │
          ├──▶ [Cropland: main.R]
          │      02_prepare_inputs.R -> 03_load_shared_inputs.R -> per (nuts0_id x year):
          │      04 (init) -> 05 (LUM startmap) -> 06 (Storm priors) -> 07 (EPIC/GLOBIOM + crosswalk)
          │      -> 08 (targets) -> 09 (cascadecore::downscale + KL) -> 10 (Bonn irri)
-         │      -> 11 (yield shifter + checks) -> 12 (FLT4S COG + GPKG + Parquet + COG-vs-table <= 1e-4)
-         │      -> 13 (explicit aggregation + 3 Parquets) -> 14 (plots) -> 15 (SimU & GLOBIOM LU) -> 16 (report)
+         │      -> 11 (yield shifter + fun_agri_ghg) -> 12 (FLT4S COG + GPKG + Parquet + COG-vs-table <= 1e-4)
+         │      -> 13 (explicit aggregation + 4 Parquets incl. country_diag) -> 14 (plots)
+         │      -> 15 (SimU incl. GHG + GLOBIOM LU) -> cropland_run_manifest.{rds,json}
+         │      -> 16 (Results Registry + cropland_conservation_ledger.csv + Technical Appendix + HTML report)
          │
-         └──▶ [Pasture & Livestock: main_pasture.R]
-                p00_check_env.R -> p02_prepare_pasture_inputs.R -> p03_load_shared_pasture.R -> per (nuts0_id x year):
-                p04 (init) -> p05 (LUM 15..25) -> p07 (EPIC Grass) -> p09 (gamma_c + cascadecore::fienberg + KL)
-                -> p10 (milk/meat) -> p11 (GLE/EMN livestock + land CO2_SOC / N2O) -> p12 (24-band COG + GPKG + Parquet)
-                -> p13 (explicit aggregation + 6 Parquets) -> p15 (SimU agg) -> p13b (5 external benchmarks)
-                -> p14 (plots) -> pasture_run_manifest.{rds,json} -> p16 (non-self-contained report)
+         ├──▶ [Pasture & Livestock: main_pasture.R]
+         │      p00_check_env.R -> p02_prepare_pasture_inputs.R -> p03_load_shared_pasture.R -> per (nuts0_id x year):
+         │      p04 (init + curr_lum_source) -> p05 (LUM 15..25) -> p07 (EPIC Grass)
+         │      -> p09 (gamma_c/r + cascadecore::fienberg + KL + density/year_gap flags) -> p10 (milk/meat)
+         │      -> p11 (GLE/EMN livestock + land CO2_SOC / N2O) -> p12 (24-band COG + GPKG + Parquet)
+         │      -> p13 (explicit aggregation + 7 Parquets) -> p15 (SimU agg) -> p13b (5 external benchmarks)
+         │      -> p14 (plots) -> pasture_run_manifest.{rds,json}
+         │      -> p16 (Results Registry + Technical Appendix + non-self-contained HTML report)
+         │
+         └──▶ [Unified Agricultural GHG: codes/17_unified_agri_emissions.R]
+                Joins cropland_alloc + pasture_cell_all -> GWP consistency + signed-magnitude conservation checks
+                -> agri_ghg_unified_1km.parquet + agri_ghg_unified_by_country.csv + 5 COGs + unified_agri_emissions_manifest.json
 ```
 
 ---
@@ -49,11 +62,14 @@ Recorded pre-harmonization baseline totals (`output/pasture_v1/report/country_su
 * `aquastat_crop_crosswalk.csv` (`38` direct + aggregate AQUASTAT items)
 * `lum_crop_classes.csv` (`M1.rf`..`M5.rf`, `M5.ir`, `OthAgr` incl. `M3.rf -> HI`)
 * `storm_prior_bands.csv` (`26` CAPRI prior band indices)
-* `cropland_layer_catalogue.csv` (`6` cropland raster layers, `FLT4S`, `NAflag = -9999`)
+* `cropland_layer_catalogue.csv` (`13` cropland raster layers incl. GHG variables, `FLT4S`, `NAflag = -9999`)
 * `lum_grass_classes.csv` (`12` grassland LUM classes `15`..`26`)
 * `pasture_band_catalogue.csv` (`24` canonical `snake_case` pasture COG bands, `FLT4S`, `NAflag = -9999`)
 * `pasture_reference_constants.csv` (`18` IPCC / stoichiometry constants)
-* `nuts2_2021_to_2016_crosswalk.csv` (`12` NUTS 2021 -> 2016 mappings)
+* `nuts2_2021_to_2016_crosswalk.csv` (`13` NUTS 2021 -> 2016 mappings incl. `UKN1 -> UKN0`)
+* `nuts2_legacy_to_2016_crosswalk.csv` (`58` NUTS 2006/2010/2013 -> 2016 mappings incl. `FI`, `UK`, `FR`, `PL`, `EL`, `IT`, `SI`, `DE`)
+* `config/variants.csv` (Principle 15 declared variant table: `main`, `gamma_nuts2`, `gwp_ar5`, `unfccc_tier2`)
+* `docs/output_sidecar.schema.json` (formal JSON Schema Draft 2020-12 for 9-group output sidecars)
 
 ---
 
@@ -110,3 +126,21 @@ Across all `65` checks in `output/pasture_v1/report/conservation_ledger.csv`, th
 | `AT` | `2018` (`2016–2020`) | `975,858` | `2,905,335.29` | `1,768,177.1` | `5,521,637.34` | `-796,546.25` | `4,725,091.09` | `160` | `5.30e-10` |
 | `ES` | `2018` (`2016–2020`) | `5,597,638` | `9,803,184.48` | `7,703,009.2` | `21,982,908.00` | `-4,000,297.68` | `17,982,610.32` | `43` | `6.10e-10` |
 | `NL` | `2018` (`2016–2020`) | `733,296` | `4,896,263.76` | `3,630,934.0` | `12,655,814.34` | `-799,527.23` | `11,856,287.11` | `38` | `9.38e-10` |
+
+---
+
+## 6. Principle 14.4 Pipeline Lineage Table (Effective vs. Planned)
+
+**Verification date:** `2026-12-09` | **Branch:** `iBIOM_v2` | **Suite / Reference runs:** `all-2000` (`#23249`), `all-2010` (`#23266`), `all-2018` (`#24037`), plus local `2026-12-09` spatial rebuild & regression suite (`tests/run_all_tests.R`).
+
+| Stage | Component | Kind (model / repo / dataset / cache / env) | Effective source (resolved path, URL, package location) | Version / commit / checksum | How loaded (package, submodule, `source()`, side-load, fallback, cache) | Evidence (run ID, manifest or log line) | Planned source (configuration / docs) | Match |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `prep_master_spatial_mapping` | Upstream 1 km master spine | dataset | `../cascadinggamble-core/data/aux_files/one_kmID_master_mapping_2026-11-27c.parquet` | `SHA-256 f8eeb16778398ad4636eb196cc9918b911c9253651ed66e8eefdda227793a033` | Pinned filename (`MASTER_SPATIAL_UPSTREAM_FILE`), `arrow::read_parquet()` | `input/mappings/ibiom_master_spatial_mapping_1km.parquet.json` (`2026-12-09T13:49:04Z`) | `SOURCES.md` §3 (`2026-11-27c`) | Yes |
+| `prep_master_spatial_mapping` | Legacy EPIC `simu_id` & coastal union | dataset | `input/mappings/one_km_to_lower_resolution_mapping_NUTS_2016_imputed.rds` | `4,927,404` rows (`CY` absent; `epic_simu_id_imputed` borrows `EL`) | `resolve_input_path()`, `readRDS()` (`nuts2_id` overwrite removed) | `prep_master_spatial_mapping.R` log (`2026-12-09`) & `test_unified_spatial_mapping_and_100m.R` Gate 3 (`99.82%` LAMA agree) | `SOURCES.md` §3 | Yes (caveat: `CY` imputed) |
+| `09_area_matching` / `p09` | Downscaling & 2D IPF engine | model / repo | `external/cascade-core` (local dev/tests) / installed `cascadecore` (WKUBE) | `v0.1.0`; submodule pin via `CASCADE_CORE_COMMIT` / `IBIOM_GIT_COMMIT` | `ensure_cascade_engine()` (`devtools::load_all` or `library(cascadecore)`) | `tests/run_all_tests.R` (`2026-12-09`); WKUBE rerun pending for env-var commit propagation | `Dockerfile` + `wkube.py` | Pending WKUBE rerun (verified locally) |
+| `05` / `p05` | 100 m LUM start raster (`2000, 2010, 2018`) | dataset | `/mnt/wdrv/iBIOM_Explorer/Land_use_and_management/<year>/ibiom_LUM_europe_100m_<year>.tif` | BigTIFF COG v1.0.0 (`DOI: 10.5281/zenodo.21787459`) | `resolve_lum_raster()` + `check_file_hydrated()` | `#23249`, `#23266`, `#24037` manifests | `SOURCES.md` §1 (`LUM_DIR`) | Yes |
+| `07` / `p07` | EPIC cropland & grassland tables | dataset | `input/EPIC/EPIC_yields.rds`, `EPIC_grass_params.parquet`, `EPIC_grass_simu_ref.parquet` | `178,518` crop SimUIDs; `352,845` grass SimUIDs (`dOCPD` zeroed count in sidecar) | `resolve_input_path()` + `readRDS()` / `read_parquet()` | `EPIC_grass_params.parquet.json`; `#23249`–`#24037` | `SOURCES.md` §2, §6 | Yes |
+| `08` / `p04` | FAOSTAT 5-yr targets & livestock accounts | dataset | `input/targets/faostat_avg_*.rds`, `input/targets/pasture/faostat_national_accounts.parquet` | `324` rows (`1998–2002`, `2008–2012`, `2016–2020`, `MD5 4e1bab52...`) | `resolve_input_path()` + `readRDS()` / `read_parquet()` | `#23249`, `#23266`, `#24037` manifests | `SOURCES.md` §4 | Yes |
+| `p09` / `p10` | Eurostat FSS, milk & EW-MFA priors | dataset | `input/targets/pasture/eurostat_priors_{nuts2_livestock,nuts2_milk,nat_mfa}.parquet` | `ef_lsk_*`, `agr_r_milkpr`, `env_ac_mfa` (`NUTS 2016` harmonized excl. `IE`) | `read_parquet()` + `harmonize_legacy_nuts2_to_2016()` | `2026-12-09` NUTS2 check (`100%` `LT/HU/PL/FI/metro-FR/UK-2018`; `IE` `0%` logged) | `SOURCES.md` §5 | Yes (`IE` logged) |
+| `06` / `10` | Storm crop priors & AQUASTAT/Bonn irrigation | dataset | `input/priors/`, `input/irrigation/AQUASTAT_irri.csv` | `26` Storm bands; `38` AQUASTAT crop mappings | `resolve_input_path()` (`HOME=/tmp` avoids NFS hang in `tests/`) | `#23249`, `#23266`, `#24037` | `SOURCES.md` §7, §8 | Yes |
+| `17_unified_agri_emissions` | Unified cropland + pasture GHG | model / script | `codes/17_unified_agri_emissions.R` + `codes/support/fun_agri_ghg.R` | IPCC 2019 Tier 1 + AR6/AR5/AR4 (`unified_agri_emissions_manifest.json`) | `entrypoint.sh` (`TASK=all`) | `tests/test_pipeline_regressions.R` `[19]` (`2026-12-09`); WKUBE rerun pending | `entrypoint.sh` | Pending WKUBE rerun (verified locally) |

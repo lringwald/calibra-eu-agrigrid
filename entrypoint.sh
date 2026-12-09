@@ -19,7 +19,7 @@ if [ ! -f main_pasture.R ]; then
 fi
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-  echo "iBIOM Pasture, Livestock & CropMapping WKUBE Routine"
+  echo "iBIOM-EU-AgriGrid WKUBE Routine"
   echo "Tasks: trial | pasture | cropland | all | check"
   echo "Configure via environment variables or config.json (see docs/routine_config.schema.json)"
   exit 0
@@ -247,6 +247,7 @@ export NCORES="${NCORES:-4}"
 export GDAL_NUM_THREADS="${GDAL_NUM_THREADS:-$NCORES}"
 export GDAL_CACHEMAX="${GDAL_CACHEMAX:-512}"
 export LUM_DIR SHARED_INPUT_DIR GAMS_PATH TASK YEARS COUNTRIES RESULT_TAG OUTPUT_DIR OUTPUT_RESOLUTION GAMMA_LEVEL KEEP_INTERMEDIATES
+export IBIOM_GIT_COMMIT IBIOM_GIT_BRANCH IBIOM_GIT_DIRTY CASCADE_CORE_COMMIT
 
 # --- preserve local user_config.R if running outside container ---------------
 USER_CFG_BACKUP=""
@@ -337,10 +338,10 @@ EOF
 BUILD_ID="development"
 [ -r .build_id ] && BUILD_ID="$(cat .build_id 2>/dev/null || echo development)"
 NOW_ID="$(sh tools/build_id.sh . 2>/dev/null || echo unknown)"
-GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+GIT_COMMIT="${IBIOM_GIT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 
 echo "============================================================================="
-echo ">>> iBIOM Pasture, Livestock & CropMapping WKUBE Routine"
+echo ">>> iBIOM-EU-AgriGrid WKUBE Routine"
 echo ">>> Build ID:    $BUILD_ID (live disk: $NOW_ID)"
 echo ">>> Git Commit:  $GIT_COMMIT"
 echo ">>> App Dir:     $PWD"

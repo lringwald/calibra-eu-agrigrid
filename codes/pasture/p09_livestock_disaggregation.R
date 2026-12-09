@@ -123,6 +123,21 @@ if (use_euro_priors && nrow(euro_lsk_tbl) > 0L) {
           vals <- row_pr[[sp]]
           seed_mat[matched_rows, sp] <- vals[matched_rows]
         }
+        if ("year_gap" %in% names(sub_lsk)) {
+          gap_rows <- sub_lsk[nuts2_id %in% pr_w$nuts2_id & !is.na(year_gap) & year_gap > 0L]
+          if (nrow(gap_rows) > 0L) {
+            waves_u <- paste(sort(unique(gap_rows$fss_wave)), collapse = ",")
+            gaps_u  <- paste(sort(unique(gap_rows$year_gap)), collapse = ",")
+            curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+              stage = "p09_disaggregation", nuts0_id = curr_nuts0, year = curr_year,
+              kind = "eurostat_fss_wave_year_gap",
+              requested = sprintf("Eurostat FSS wave matching target year %s", curr_year),
+              used = sprintf("fss_wave=%s (year_gap=%s yr)", waves_u, gaps_u),
+              affected_share = eurostat_lsk_cov_share,
+              reason = "Nearest available Eurostat FSS survey wave used as NUTS2 species prior"
+            )
+          }
+        }
       }
       if (eurostat_lsk_cov_share < 1 - 1e-6 && prior_applied) {
         curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
@@ -273,6 +288,29 @@ nuts2_gamma_summary <- nuts2_forage[, .(
   nuts0_id, year, nuts2_id, area_ha, forage_dm_t, lsu_total, lsu_fss_ek,
   gamma_c_nat, gamma_r_raw, gamma_r_eff, gamma_ratio_to_nat, gamma_source
 )]
+
+cell_dens <- temp_pasture[area_ha > 0, .(
+  lsu_tot = sum(lsu_total),
+  area_ha = sum(area_ha)
+), by = grid_id]
+cell_dens[, lsu_per_ha := lsu_tot / area_ha]
+if (nrow(cell_dens) > 0L) {
+  mean_d <- mean(cell_dens$lsu_per_ha)
+  p99_d  <- as.numeric(stats::quantile(cell_dens$lsu_per_ha, 0.99, names = FALSE))
+  max_d  <- max(cell_dens$lsu_per_ha)
+  if (max_d > 10 || mean_d > 5 || grazing_feed_coef_t_dm_lsu < 0.25) {
+    share_gt5 <- sum(cell_dens[lsu_per_ha > 5]$lsu_tot) / sum(cell_dens$lsu_tot)
+    curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+      stage = "p09_disaggregation", nuts0_id = curr_nuts0, year = curr_year,
+      kind = "implausible_livestock_density_flag",
+      requested = "1 km livestock density <= 10 LSU/ha max, <= 5 LSU/ha mean, and gamma_c >= 0.25 t DM/LSU/yr",
+      used = sprintf("gamma_c=%.3f, mean=%.2f, p99=%.2f, max=%.2f LSU/ha (%.1f%% LSU in >5 LSU/ha cells)",
+                     grazing_feed_coef_t_dm_lsu, mean_d, p99_d, max_d, 100 * share_gt5),
+      affected_share = share_gt5,
+      reason = "Small permanent grassland extent relative to national FAOSTAT ruminant LSU yields feed-origin concentration"
+    )
+  }
+}
 
 ipf_res <- solve_ipf_2d(
   seed_mat    = seed_mat,

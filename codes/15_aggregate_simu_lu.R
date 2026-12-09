@@ -26,6 +26,12 @@ lum_crop_classes <- load_lookup_csv(lum_crop_classes_csv, req_cols = c("lum_clas
 alloc_dt <- data.table::as.data.table(agg_res$final_alloc)[, grid_id := as.character(grid_id)]
 attr_vars <- intersect(c("yield_t_ha", extra_vars), names(alloc_dt))
 attr_w    <- paste0("w.", attr_vars)
+ghg_ext_vars <- intersect(
+  c("n_synth_applied_kg", "co2_soc_t", "n2o_synth_fert_direct_t",
+    "n2o_synth_fert_indirect_t", "n2o_synth_fert_total_t",
+    "ghg_cropland_ex_soc_co2e_t", "ghg_cropland_co2e_t"),
+  names(alloc_dt)
+)
 res_ids   <- unique(alloc_dt$grid_id)
 
 use_unified_xwalk <- exists("master_xwalk_globiom_pq_path", inherits = TRUE) &&
@@ -61,6 +67,9 @@ if (isTRUE(use_unified_xwalk)) {
     xw_joined[, (paste0("w.", v)) := ifelse(is.na(val_vec), 0, area_km2)]
     xw_joined[, (v) := ifelse(is.na(val_vec), 0, val_vec * area_km2)]
   }
+  for (gv in ghg_ext_vars) {
+    xw_joined[, (gv) := as.numeric(get(gv)) * area_share_of_1km_cell]
+  }
 
   ## Conservation check across mapped GLOBIOM xwalk cells + explicit accounting of coastal/island exclusions
   total_alloc_km2  <- sum(alloc_dt$area_km2, na.rm = TRUE)
@@ -93,14 +102,24 @@ if (isTRUE(use_unified_xwalk)) {
     }
   }
 
+  simu_sum_cols <- c(attr_vars, attr_w)
   simu_joined <- xw_joined[
     !is.na(globiom_simu_id),
-    c(.(area_km2 = sum(area_km2)), lapply(.SD, sum)),
-    by = .(simu_id = as.character(globiom_simu_id), mgmt_class, crop_code, year),
-    .SDcols = c(attr_vars, attr_w)
+    c(.(area_km2 = sum(area_km2)),
+      lapply(.SD[, ..simu_sum_cols], sum),
+      if (length(ghg_ext_vars) > 0L) lapply(.SD[, ..ghg_ext_vars], function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)) else list()),
+    by = .(simu_id = as.character(globiom_simu_id), mgmt_class, crop_code, year)
   ]
   if (mapped_alloc_km2 > 0 && abs(sum(simu_joined$area_km2, na.rm = TRUE) - xw_alloc_km2) > 1e-5 * max(1, xw_alloc_km2)) {
     stop("[15_aggregate_simu_lu] Area dropped due to NA globiom_simu_id in unified GLOBIOM xwalk.")
+  }
+  if ("ghg_cropland_co2e_t" %in% ghg_ext_vars) {
+    mapped_ghg <- sum(alloc_dt[grid_id %in% mapped_ids]$ghg_cropland_co2e_t, na.rm = TRUE)
+    simu_ghg   <- sum(simu_joined$ghg_cropland_co2e_t, na.rm = TRUE)
+    if (abs(simu_ghg - mapped_ghg) > 1e-5 * max(1, abs(mapped_ghg))) {
+      stop(sprintf("[15_aggregate_simu_lu] Extensive GHG conservation failed on unified xwalk: simu=%.6f vs mapped=%.6f",
+                   simu_ghg, mapped_ghg))
+    }
   }
   simu0_km2 <- sum(xw_joined[terra_globiom == FALSE]$area_km2, na.rm = TRUE)
   if (mapped_alloc_km2 > 0 && simu0_km2 > 0) {
@@ -142,7 +161,7 @@ if (isTRUE(use_unified_xwalk)) {
   cropmap <- standardize_spatial_keys(data.table::fread(cell_simu_map_path))[, .(grid_id = as.character(grid_id), simu_id = as.character(simu_id))]
   cropmap <- unique(cropmap[grid_id %in% res_ids])
 
-  ## Area-weighted sums of per-ha attributes through spatial aggregation
+  ## Area-weighted sums of per-ha attributes + extensive GHG sums through spatial aggregation
   simu_joined <- dplyr::as_tibble(alloc_dt) %>%
     dplyr::left_join(dplyr::as_tibble(cropmap), by = "grid_id", relationship = "many-to-many") %>%
     dplyr::mutate(
@@ -150,7 +169,11 @@ if (isTRUE(use_unified_xwalk)) {
       dplyr::across(dplyr::all_of(attr_vars), ~ dplyr::coalesce(.x * area_km2, 0))
     ) %>%
     dplyr::group_by(simu_id, mgmt_class, crop_code, year) %>%
-    dplyr::summarise(dplyr::across(c(area_km2, dplyr::all_of(attr_vars), dplyr::all_of(attr_w)), sum), .groups = "drop")
+    dplyr::summarise(
+      dplyr::across(c(area_km2, dplyr::all_of(attr_vars), dplyr::all_of(attr_w)), sum),
+      dplyr::across(dplyr::all_of(ghg_ext_vars), ~ if (all(is.na(.x))) NA_real_ else sum(.x, na.rm = TRUE)),
+      .groups = "drop"
+    )
 
   ## Conservation check against ALL 1 km cells in final_alloc
   total_alloc_km2  <- sum(alloc_dt$area_km2, na.rm = TRUE)

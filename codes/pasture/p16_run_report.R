@@ -36,16 +36,20 @@ agg <- if (exists("agg_bundle", inherits = TRUE) && identical(agg_bundle$run_id,
   readRDS(agg_path)
 } else {
   agg_dir_p <- file.path(out_base_p16, "aggregated")
-  fb_pq <- file.path(agg_dir_p, sprintf("%s_pasture_fallbacks.parquet", PASTURE_RESULT_TAG))
-  ld_pq <- file.path(agg_dir_p, sprintf("%s_pasture_ledger.parquet", PASTURE_RESULT_TAG))
+  pq_cell  <- verify_parquet_suite(file.path(agg_dir_p, sprintf("%s_pasture_cell_all.parquet", PASTURE_RESULT_TAG)), PASTURE_RESULT_TAG, "pasture")
+  pq_sp    <- verify_parquet_suite(file.path(agg_dir_p, sprintf("%s_pasture_species_summary.parquet", PASTURE_RESULT_TAG)), PASTURE_RESULT_TAG, "pasture")
+  pq_ctry  <- verify_parquet_suite(file.path(agg_dir_p, sprintf("%s_pasture_country_summary.parquet", PASTURE_RESULT_TAG)), PASTURE_RESULT_TAG, "pasture")
+  pq_n2g   <- verify_parquet_suite(file.path(agg_dir_p, sprintf("%s_pasture_nuts2_gamma.parquet", PASTURE_RESULT_TAG)), PASTURE_RESULT_TAG, "pasture")
+  fb_pq    <- file.path(agg_dir_p, sprintf("%s_pasture_fallbacks.parquet", PASTURE_RESULT_TAG))
+  ld_pq    <- file.path(agg_dir_p, sprintf("%s_pasture_ledger.parquet", PASTURE_RESULT_TAG))
   list(
     run_id          = PASTURE_RESULT_TAG,
-    cell_all        = data.table::as.data.table(arrow::read_parquet(file.path(agg_dir_p, sprintf("%s_pasture_cell_all.parquet", PASTURE_RESULT_TAG)))),
-    species_all     = data.table::as.data.table(arrow::read_parquet(file.path(agg_dir_p, sprintf("%s_pasture_species_summary.parquet", PASTURE_RESULT_TAG)))),
-    country_all     = data.table::as.data.table(arrow::read_parquet(file.path(agg_dir_p, sprintf("%s_pasture_country_summary.parquet", PASTURE_RESULT_TAG)))),
-    nuts2_gamma_all = data.table::as.data.table(arrow::read_parquet(file.path(agg_dir_p, sprintf("%s_pasture_nuts2_gamma.parquet", PASTURE_RESULT_TAG)))),
-    ledger          = if (file.exists(ld_pq)) data.table::as.data.table(arrow::read_parquet(ld_pq)) else data.table::data.table(),
-    fallbacks       = if (file.exists(fb_pq)) data.table::as.data.table(arrow::read_parquet(fb_pq)) else data.table::data.table()
+    cell_all        = data.table::as.data.table(arrow::read_parquet(pq_cell)),
+    species_all     = data.table::as.data.table(arrow::read_parquet(pq_sp)),
+    country_all     = data.table::as.data.table(arrow::read_parquet(pq_ctry)),
+    nuts2_gamma_all = data.table::as.data.table(arrow::read_parquet(pq_n2g)),
+    ledger          = if (file.exists(ld_pq)) data.table::as.data.table(arrow::read_parquet(verify_parquet_suite(ld_pq, PASTURE_RESULT_TAG, "pasture"))) else data.table::data.table(),
+    fallbacks       = if (file.exists(fb_pq)) data.table::as.data.table(arrow::read_parquet(verify_parquet_suite(fb_pq, PASTURE_RESULT_TAG, "pasture"))) else data.table::data.table()
   )
 }
 simu <- if (exists("simu_bundle", inherits = TRUE) && identical(simu_bundle$run_id, PASTURE_RESULT_TAG)) {
@@ -53,9 +57,10 @@ simu <- if (exists("simu_bundle", inherits = TRUE) && identical(simu_bundle$run_
 } else if (file.exists(simu_path)) {
   readRDS(simu_path)
 } else {
+  pq_simu_tot <- verify_parquet_suite(file.path(out_base_p16, "simu_res", sprintf("%s_pasture_simu_total.parquet", PASTURE_RESULT_TAG)), PASTURE_RESULT_TAG, "pasture")
   list(
     run_id     = PASTURE_RESULT_TAG,
-    simu_total = data.table::as.data.table(arrow::read_parquet(file.path(out_base_p16, "simu_res", sprintf("%s_pasture_simu_total.parquet", PASTURE_RESULT_TAG))))
+    simu_total = data.table::as.data.table(arrow::read_parquet(pq_simu_tot))
   )
 }
 perf <- if (exists("perf_bundle", inherits = TRUE) && identical(perf_bundle$run_id, PASTURE_RESULT_TAG)) {
@@ -81,8 +86,8 @@ if (!is.null(perf) && !identical(perf$run_id, PASTURE_RESULT_TAG)) {
   stop("[p16] Performance bundle run_id mismatch.")
 }
 
-fmt      <- function(x, d = 0) formatC(x, format = "f", digits = d, big.mark = ",")
-pct      <- function(a, b) ifelse(b > 0, 100 * a / b, NA_real_)
+fmt      <- fmt_num
+pct      <- fmt_pct
 md_table <- function(df, align = NULL) paste(knitr::kable(df, format = "pipe", align = align), collapse = "\n")
 
 cell_all    <- data.table::as.data.table(agg$cell_all)
@@ -134,8 +139,33 @@ eu_totals <- eu_totals_by_year %>% filter(year == latest_year) %>% slice(1L)
 
 max_ledger_err <- max(abs(ledger_all$rel_diff), na.rm = TRUE)
 
+assert_prose(is.finite(max_ledger_err) && max_ledger_err <= 1e-4,
+             "Pasture conservation ledger max relative deviation <= 1e-4", suite_id = PASTURE_RESULT_TAG)
+assert_prose(eu_totals$pasture_mha > 0 && eu_totals$lsu_m > 0,
+             "Positive EU pasture area and LSU allocated", suite_id = PASTURE_RESULT_TAG)
+
+variant_id_rep_p <- Sys.getenv("VARIANT_ID", "main")
+if (!nzchar(variant_id_rep_p)) variant_id_rep_p <- "main"
+
+reg_p <- new_results_registry()
+reg_p <- reg_add(reg_p, "n_countries", eu_totals$n_countries, "countries", 0L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "pasture_area_mha", eu_totals$pasture_mha, "Mha", 2L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "forage_dm_mt", eu_totals$forage_mt, "Mt DM", 2L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "lsu_m", eu_totals$lsu_m, "M LSU", 2L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "milk_mt", eu_totals$milk_mt, "Mt", 2L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "meat_kt", eu_totals$meat_kt, "kt", 0L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "ghg_livestock_mt_co2e", eu_totals$ghg_lsk_mt, "Mt CO2e/yr", 2L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "ghg_soil_mt_co2e", eu_totals$ghg_soil_mt, "Mt CO2e/yr", 2L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "ghg_total_mt_co2e", eu_totals$ghg_tot_mt, "Mt CO2e/yr", 2L, "eu_totals", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "max_ledger_rel_diff", max_ledger_err, "rel_diff", 2L, "ledger_all", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "n_fallbacks", nrow(fallbacks), "entries", 0L, "fallbacks", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "gamma_level", gamma_level_rep, "mode", 0L, "config", PASTURE_RESULT_TAG, variant_id_rep_p)
+reg_p <- reg_add(reg_p, "gwp_version", GWP_VERSION, "metric", 0L, "config", PASTURE_RESULT_TAG, variant_id_rep_p)
+write_results_registry(reg_p, file.path(rep_dir, "pasture_results_registry.csv"))
+
 report_objects <- list(
   run_id              = PASTURE_RESULT_TAG,
+  variant_id          = variant_id_rep_p,
   git_commit          = man$git_commit,
   git_branch          = man$git_branch,
   git_dirty           = man$git_dirty,
@@ -149,7 +179,8 @@ report_objects <- list(
   ledger_all          = ledger_all,
   fallbacks           = fallbacks,
   performance         = perf,
-  simu_coverage       = simu$simu_total[, .(area_ha = sum(area_ha), lsu_total = sum(lsu_total)), by = .(nuts0_id, year)]
+  simu_coverage       = simu$simu_total[, .(area_ha = sum(area_ha), lsu_total = sum(lsu_total)), by = .(nuts0_id, year)],
+  results_registry    = reg_p
 )
 save_rds_atomic(report_objects, file.path(rep_dir, "pasture_report_objects.rds"))
 
@@ -200,16 +231,13 @@ if (maps_ok) {
 
   ov_panel <- function(fill_aes, scale, title) {
     ggplot() +
-      geom_sf(data = bg, fill = "grey93", colour = NA) +
+      geom_sf(data = bg, fill = IBIOM_PALETTE$land_bg, colour = NA) +
       geom_raster(data = map_dt, aes(x = x, y = y, fill = {{ fill_aes }})) +
-      geom_sf(data = bg, fill = NA, colour = "grey45", linewidth = 0.2) +
+      geom_sf(data = bg, fill = NA, colour = IBIOM_PALETTE$border, linewidth = 0.2) +
       scale +
       coord_sf(crs = 3035, xlim = xlim, ylim = ylim, expand = FALSE, datum = NA) +
       labs(title = title, x = NULL, y = NULL) +
-      theme_void(base_size = 10) +
-      theme(plot.title = element_text(face = "bold", hjust = 0.02),
-            legend.position = "right",
-            panel.background = element_rect(fill = "#dfe9f2", colour = NA))
+      theme_ibiom_map(10)
   }
 
   cap99   <- function(v) signif(quantile(v[is.finite(v)], 0.99, na.rm = TRUE), 2)
@@ -229,8 +257,7 @@ if (maps_ok) {
                  scale_fill_viridis_c(option = "rocket", direction = -1, limits = c(0, lsu_cap), name = "LSU/ha"),
                  sprintf("Sustained stocking density (capped at %s)", lsu_cap))
   p4 <- ov_panel(pmax(pmin(ghg_co2e_ha, ghg_cap), -ghg_cap),
-                 scale_fill_gradient2(low = "#2166ac", mid = "white", high = "#b2182b", midpoint = 0,
-                                      limits = c(-ghg_cap, ghg_cap), name = "t CO2e/ha"),
+                 scale_fill_ibiom_div(limits = c(-ghg_cap, ghg_cap), name = "t CO2e/ha"),
                  sprintf("Net livestock + pasture GHG (%s)", GWP_VERSION))
 
   fig00 <- (p1 | p2) / (p3 | p4) +
@@ -248,8 +275,7 @@ if (maps_ok) {
                  scale_fill_distiller(palette = "OrRd", direction = 1, limits = c(0, mt_cap), name = "t/km^2"),
                  sprintf("Ruminant meat production (capped at %s)", mt_cap))
   p7 <- ov_panel(pmax(pmin(soc_co2_ha, soc_cap), -soc_cap),
-                 scale_fill_gradient2(low = "#2166ac", mid = "white", high = "#b2182b", midpoint = 0,
-                                      limits = c(-soc_cap, soc_cap), name = "t CO2/ha"),
+                 scale_fill_ibiom_div(limits = c(-soc_cap, soc_cap), name = "t CO2/ha"),
                  "Pasture SOC CO2 flux (- = uptake)")
   fig01 <- (p5 | p6 | p7) +
     plot_annotation(
@@ -285,7 +311,7 @@ if (file.exists(coef_plot_src)) {
     labs(title = sprintf("Endogenous grazing feed coefficient vs Eurostat EW-MFA MF1222 (%s)", run_years),
          subtitle = "National spatial carrying-capacity proxy (LSU a pixel can sustain), not a comprehensive physiological feed parameter",
          x = "Country", y = "t DM / LSU / yr", fill = NULL) +
-    theme_bw() + theme(legend.position = "bottom")
+    theme_ibiom()
   if (multi_yr_p) fig03 <- fig03 + facet_wrap(~ year, scales = "free_y")
   ggsave_atomic(file.path(fig_dir, "03_grazing_feed_coefficient_comparison.png"), fig03, width = 9.5, height = 5, dpi = 220, bg = "white")
 }
@@ -323,7 +349,8 @@ fig04_left <- ggplot(ghg_stack, aes(x = nuts0_id, y = Mt_CO2e, fill = Source)) +
   geom_col() +
   geom_hline(yintercept = 0, colour = "black", linewidth = 0.3) +
   labs(title = sprintf("Full GHG budget by pathway (Mt CO2e, %s)", GWP_VERSION), x = "Country", y = "Mt CO2e/yr") +
-  theme_bw() + theme(legend.position = "bottom")
+  scale_fill_manual(values = IBIOM_PALETTE$cat) +
+  theme_ibiom()
 if (multi_yr_p) fig04_left <- fig04_left + facet_wrap(~ year, scales = "free_y")
 
 unf_comp <- species_all %>%
@@ -338,7 +365,8 @@ unf_comp <- species_all %>%
 fig04_right <- ggplot(unf_comp, aes(x = nuts0_id, y = kt_CH4, fill = Inventory)) +
   geom_col(position = position_dodge(width = 0.65), width = 0.55) +
   labs(title = "CH4 (Enteric + Manure Mgt): FAO TIER 1 vs UNFCCC", x = "Country", y = "kt CH4/yr", fill = NULL) +
-  theme_bw() + theme(legend.position = "bottom")
+  scale_fill_manual(values = IBIOM_PALETTE$cat[1:2]) +
+  theme_ibiom()
 if (multi_yr_p) fig04_right <- fig04_right + facet_wrap(~ year, scales = "free_y")
 
 fig04 <- fig04_left | fig04_right
@@ -426,7 +454,7 @@ map_md <- function(name, alt) if (file.exists(file.path(fig_dir, name))) c(sprin
 L <- c(
   sprintf("# Pasture & Ruminant Livestock Disaggregation — Run Report `%s`", PASTURE_RESULT_TAG),
   "",
-  "> **Document Tier: Working Draft** — Generated strictly from report bundle `pasture_report_objects.rds` and `pasture_run_manifest.rds`.",
+  format_tier_banner(suite_id = PASTURE_RESULT_TAG, bundle_name = "pasture_report_objects.rds", git_commit = man$git_commit),
   "",
   sprintf("**Year(s):** %s &nbsp;|&nbsp; **Countries:** %d &nbsp;|&nbsp; **Gamma level:** `%s` &nbsp;|&nbsp; **GWP:** %s (`CH4=%g`, `N2O=%g`) &nbsp;|&nbsp; **Report created:** %s",
           run_years, eu_totals$n_countries, gamma_level_rep, GWP_VERSION, gwp_pair[["ch4"]], gwp_pair[["n2o"]], format(Sys.Date())),
@@ -514,13 +542,25 @@ L <- c(
   "",
   md_table(fb_md),
   "",
-  "### 5.2 Resolved Configuration & Software",
+  if (!is.null(man$input_files) && length(man$input_files) > 0L) {
+    in_f_p <- unlist(man$input_files)
+    in_m_p <- if (!is.null(man$input_md5)) unlist(man$input_md5) else rep(NA_character_, length(in_f_p))
+    if (length(in_m_p) != length(in_f_p)) in_m_p <- rep(NA_character_, length(in_f_p))
+    in_df_p <- data.frame(Input = basename(in_f_p), MD5 = in_m_p, stringsAsFactors = FALSE)
+    c("### 5.2 Input Datasets & Checksums", "", md_table(in_df_p), "")
+  } else NULL,
+  "### 5.3 Resolved Configuration, Solver & Software Stack",
   "",
+  sprintf("* **Suite ID:** `%s` | **Variant ID:** `%s` | **Results registry:** `pasture_results_registry.csv` (%d keys)", PASTURE_RESULT_TAG, variant_id_rep_p, nrow(reg_p)),
   sprintf("* `INPUT_DIR = \"%s\"`, `LIVESTOCK_ACCOUNTING_SOURCE = \"%s\"`, `FAOSTAT_EMISSION_SOURCE = \"%s\"`, `USE_EUROSTAT_PRIORS = %s`, `GAMMA_LEVEL = \"%s\"`, `GWP_VERSION = \"%s\"`, `lum_grass_map = %s`",
           INPUT_DIR, LIVESTOCK_ACCOUNTING_SOURCE, FAOSTAT_EMISSION_SOURCE, USE_EUROSTAT_PRIORS, gamma_level_rep, GWP_VERSION, paste(range(lum_grass_map), collapse = ":")),
-  sprintf("* `%s`, `terra %s`, `sf %s`, `data.table %s`, `eurostat %s`, `arrow %s`",
-          R.version.string, as.character(packageVersion("terra")), as.character(packageVersion("sf")),
-          as.character(packageVersion("data.table")), as.character(packageVersion("eurostat")), as.character(packageVersion("arrow"))),
+  {
+    soft_p <- ext_soft_versions()
+    sprintf("* `%s`, `terra %s`, `sf %s`, `data.table %s`, `eurostat %s`, `arrow %s`, `GDAL %s`, `PROJ %s`, `GEOS %s`",
+            R.version.string, as.character(packageVersion("terra")), as.character(packageVersion("sf")),
+            as.character(packageVersion("data.table")), as.character(packageVersion("eurostat")), as.character(packageVersion("arrow")),
+            soft_p$gdal %||% "n/a", soft_p$proj %||% "n/a", soft_p$geos %||% "n/a")
+  },
   {
     eng <- man$engine_cascade_core
     if (is.list(eng) && length(eng) > 0L) {

@@ -1,0 +1,5 @@
+variant_id,changed_setting,main_value,variant_value,kind,purpose
+main,none,baseline,baseline,baseline,Canonical production specification (GAMMA_LEVEL=nuts0 GWP_VERSION=AR6 FAO TIER 1)
+gamma_nuts2,GAMMA_LEVEL,nuts0,nuts2,setting,Sub-national NUTS2 carrying-capacity proxy calibrated to Eurostat FSS
+gwp_ar5,GWP_VERSION,AR6,AR5,setting,IPCC AR5 GWP100 sensitivity (CH4=28 N2O=265)
+unfccc_tier2,FAOSTAT_EMISSION_SOURCE,FAO TIER 1,UNFCCC,input,UNFCCC NIR country-specific livestock CH4/N2O sensitivity
