@@ -202,13 +202,13 @@ cropland_all_years = routine(
 all_2000 = routine(
     "pasture + cropland full pipeline (2000)",
     task="all", tag="all-2000", years="2000", countries="all",
-    result_tag="ibiom_2000", cores=8, ram_gb=64, disk_local_gb=50, disk_work_gb=150, hours=36,
+    result_tag="ibiom_2000", cores=4, ram_gb=32, disk_local_gb=30, disk_work_gb=80, hours=36,
 )
 
 all_2010 = routine(
     "pasture + cropland full pipeline (2010)",
     task="all", tag="all-2010", years="2010", countries="all",
-    result_tag="ibiom_2010", cores=8, ram_gb=64, disk_local_gb=50, disk_work_gb=150, hours=36,
+    result_tag="ibiom_2010", cores=4, ram_gb=32, disk_local_gb=30, disk_work_gb=80, hours=36,
 )
 
 all_2018 = routine(
