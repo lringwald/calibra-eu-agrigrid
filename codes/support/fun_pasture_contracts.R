@@ -162,25 +162,57 @@ harmonize_legacy_nuts2_to_2016 <- function(
   if (!file.exists(xwalk_path)) {
     stop("[NUTS2Harmonize] Legacy NUTS2 crosswalk file not found: ", xwalk_path)
   }
-  cw <- load_lookup_csv(xwalk_path, req_cols = c("nuts2_legacy", "nuts2_2016"), key_cols = "nuts2_legacy")
-  target_set <- unique(as.character(target_nuts2_ids[!is.na(target_nuts2_ids) & nzchar(target_nuts2_ids)]))
-  cw_map <- stats::setNames(as.character(cw$nuts2_2016), as.character(cw$nuts2_legacy))
+  cw <- load_lookup_csv(xwalk_path, req_cols = c("nuts2_legacy", "nuts2_2016"), key_cols = c("nuts2_legacy", "nuts2_2016"))
+  if ("weight" %in% names(cw)) {
+    cw[, weight := as.numeric(weight)]
+  } else {
+    cw[, weight := 1.0]
+  }
+  if (any(!is.finite(cw$weight) | cw$weight <= 0)) {
+    stop("[NUTS2Harmonize] Crosswalk weights must be finite and > 0.")
+  }
+  w_chk <- cw[, .(w_sum = sum(weight)), by = nuts2_legacy]
+  bad_w <- w_chk[abs(w_sum - 1.0) > 1e-4]
+  if (nrow(bad_w) > 0L) {
+    stop(sprintf("[NUTS2Harmonize] Crosswalk weights do not sum to 1 for: %s",
+                 paste(bad_w$nuts2_legacy, collapse = ", ")))
+  }
 
-  remap_idx <- which(!(out$nuts2_id %in% target_set) & (out$nuts2_id %in% names(cw_map)))
+  target_set <- unique(as.character(target_nuts2_ids[!is.na(target_nuts2_ids) & nzchar(target_nuts2_ids)]))
+  remap_idx <- which(!(out$nuts2_id %in% target_set) & (out$nuts2_id %in% cw$nuts2_legacy))
   if (length(remap_idx) == 0L) {
     return(out)
   }
-  out[remap_idx, nuts2_id := unname(cw_map[nuts2_id])]
+
+  orig_cols <- names(out)
+  all_sum_cols <- intersect(unique(c(val_col, sum_cols, "nuts2_share")), orig_cols)
+  all_sum_cols <- all_sum_cols[vapply(all_sum_cols, function(cl) is.numeric(out[[cl]]), logical(1))]
+  if (val_col %in% orig_cols && is.numeric(out[[val_col]]) && !(val_col %in% all_sum_cols)) {
+    all_sum_cols <- c(val_col, all_sum_cols)
+  }
+
+  keep_dt  <- out[-remap_idx]
+  remap_dt <- merge(
+    out[remap_idx],
+    cw[, .(nuts2_legacy, nuts2_2016, weight)],
+    by.x = "nuts2_id",
+    by.y = "nuts2_legacy",
+    all.x = FALSE,
+    allow.cartesian = TRUE,
+    sort = FALSE
+  )
+  for (cl in all_sum_cols) {
+    remap_dt[, (cl) := get(cl) * weight]
+  }
+  remap_dt[, nuts2_id := nuts2_2016]
+  out <- data.table::rbindlist(list(keep_dt, remap_dt[, ..orig_cols]), use.names = TRUE)
 
   by_cols <- unique(c(group_cols, "nuts2_id"))
-  by_cols <- by_cols[by_cols %in% names(out)]
-  if (!val_col %in% names(out) || anyDuplicated(out[, ..by_cols]) == 0L) {
-    return(out)
+  by_cols <- by_cols[by_cols %in% orig_cols]
+  if (!val_col %in% orig_cols || anyDuplicated(out[, ..by_cols]) == 0L) {
+    return(out[, ..orig_cols])
   }
-  all_sum_cols <- intersect(unique(c(val_col, sum_cols, "nuts2_share")), names(out))
-  all_sum_cols <- all_sum_cols[vapply(all_sum_cols, function(cl) is.numeric(out[[cl]]), logical(1))]
-  if (!val_col %in% all_sum_cols) all_sum_cols <- c(val_col, all_sum_cols)
-  other_cols <- setdiff(names(out), c(by_cols, all_sum_cols))
+  other_cols <- setdiff(orig_cols, c(by_cols, all_sum_cols))
 
   agg_vals <- out[, lapply(.SD, function(x) {
     if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
@@ -192,5 +224,5 @@ harmonize_legacy_nuts2_to_2016 <- function(
     }), by = by_cols, .SDcols = other_cols]
     agg_vals <- merge(agg_vals, meta_vals, by = by_cols, all.x = TRUE, sort = FALSE)
   }
-  agg_vals[, names(out), with = FALSE]
+  agg_vals[, ..orig_cols]
 }

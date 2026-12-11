@@ -1318,4 +1318,84 @@ stopifnot(
   abs(sum(e15$simu_summary$co2_soc_t) - (-18.33)) < 1e-9
 )
 cat("PASS [21] Lineage P14.4, Source Cards, Sidecar Schema, Variants, Cropland Ledger & SimU GHG\n")
+
+## 22. Area-weighted Ireland NUTS 2013->2016 (IE01/IE02 -> IE04/IE05/IE06) crosswalk & p09 coverage
+dt_ie_lsk <- data.table(
+  nuts0_id    = c("IE", "IE"),
+  year        = c("2000", "2000"),
+  nuts2_id    = c("IE01", "IE02"),
+  species     = c("dairy_cattle", "dairy_cattle"),
+  heads_fss   = c(400000, 700000),
+  nuts2_share = c(400000 / 1100000, 700000 / 1100000)
+)
+dt_ie_hm <- harmonize_legacy_nuts2_to_2016(
+  dt_ie_lsk,
+  target_nuts2_ids = c("IE04", "IE05", "IE06"),
+  xwalk_path = "./codes/support/dictionaries/nuts2_legacy_to_2016_crosswalk.csv",
+  val_col = "heads_fss",
+  group_cols = c("nuts0_id", "year", "species")
+)
+stopifnot(
+  identical(sort(dt_ie_hm$nuts2_id), c("IE04", "IE05", "IE06")),
+  abs(sum(dt_ie_hm$heads_fss) - 1100000) < 1e-6,
+  abs(sum(dt_ie_hm$nuts2_share) - 1.0) < 1e-6
+)
+
+e_ie <- new.env(parent = globalenv())
+e_ie$curr_nuts0 <- "IE"
+e_ie$curr_year <- "2000"
+e_ie$USE_EUROSTAT_PRIORS <- TRUE
+e_ie$GAMMA_LEVEL <- "nuts0"
+e_ie$nuts2_legacy_crosswalk_csv <- "./codes/support/dictionaries/nuts2_legacy_to_2016_crosswalk.csv"
+e_ie$curr_fallbacks <- list()
+e_ie$curr_ledger <- list()
+e_ie$temp_pasture <- data.table(
+  grid_id     = c("g_ie1", "g_ie2", "g_ie3"),
+  x_laea_m    = c(3100000, 3150000, 3200000),
+  y_laea_m    = rep(3400000, 3),
+  simu_id     = c("201", "202", "203"),
+  nuts2_id    = c("IE04", "IE05", "IE06"),
+  lum_class   = c(15L, 15L, 15L),
+  area_ha     = c(40, 45, 15),
+  forage_dm_t = c(200, 225, 75)
+)
+e_ie$curr_accounts <- data.table(
+  species      = c("dairy_cattle", "non_dairy_cattle", "sheep", "goats"),
+  heads        = c(1100, 4000, 3000, 10),
+  lsu          = c(990, 3600, 300, 1),
+  lsu_per_head = c(0.9, 0.9, 0.1, 0.1)
+)
+e_ie$curr_eurostat_lsk <- data.table(
+  nuts0_id  = rep("IE", 8),
+  year      = rep("2000", 8),
+  nuts2_id  = rep(c("IE01", "IE02"), each = 4),
+  species   = rep(c("dairy_cattle", "non_dairy_cattle", "sheep", "goats"), 2),
+  heads_fss = c(400, 1800, 2000, 4, 700, 2200, 1000, 6)
+)
+sys.source("./codes/pasture/p09_livestock_disaggregation.R", envir = e_ie)
+stopifnot(
+  abs(e_ie$eurostat_lsk_cov_share - 1.0) < 1e-12,
+  abs(sum(e_ie$temp_pasture$lsu_total) - sum(e_ie$curr_accounts$lsu)) < 1e-8
+)
+
+dt_ie_mk18 <- data.table(
+  nuts0_id            = rep("IE", 5),
+  year                = rep("2018", 5),
+  nuts2_id            = c("IE01", "IE02", "IE04", "IE05", "IE06"),
+  milk_cow_t_eurostat = c(NA_real_, NA_real_, 881560, 5677860, 1271830)
+)
+dt_ie_mk18_hm <- harmonize_legacy_nuts2_to_2016(
+  dt_ie_mk18,
+  target_nuts2_ids = c("IE04", "IE05", "IE06"),
+  xwalk_path = "./codes/support/dictionaries/nuts2_legacy_to_2016_crosswalk.csv",
+  val_col = "milk_cow_t_eurostat",
+  group_cols = c("nuts0_id", "year")
+)
+stopifnot(
+  identical(sort(dt_ie_mk18_hm$nuts2_id), c("IE04", "IE05", "IE06")),
+  abs(dt_ie_mk18_hm[nuts2_id == "IE04"]$milk_cow_t_eurostat - 881560) < 1e-9,
+  abs(dt_ie_mk18_hm[nuts2_id == "IE05"]$milk_cow_t_eurostat - 5677860) < 1e-9,
+  abs(dt_ie_mk18_hm[nuts2_id == "IE06"]$milk_cow_t_eurostat - 1271830) < 1e-9
+)
+cat("PASS [22] Area-weighted Ireland NUTS 2013->2016 (IE01/IE02->IE04/IE05/IE06) crosswalk\n")
 cat("\nALL PIPELINE REGRESSION TESTS PASSED.\n")
