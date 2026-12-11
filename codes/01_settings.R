@@ -56,6 +56,12 @@ GAMMA_LEVEL <- tolower(trimws(as.character(GAMMA_LEVEL)[1L]))
 if (!GAMMA_LEVEL %in% c("nuts0", "nuts2")) {
   stop(sprintf("Unsupported GAMMA_LEVEL '%s'; allowed: 'nuts0', 'nuts2'.", GAMMA_LEVEL))
 }
+if (!exists("INCLUDE_ARABLE_FODDER") || is.null(INCLUDE_ARABLE_FODDER) || !length(INCLUDE_ARABLE_FODDER)) {
+  INCLUDE_ARABLE_FODDER <- tolower(Sys.getenv("INCLUDE_ARABLE_FODDER", "0")) %in% c("1", "true", "yes")
+} else {
+  INCLUDE_ARABLE_FODDER <- isTRUE(INCLUDE_ARABLE_FODDER) ||
+    tolower(as.character(INCLUDE_ARABLE_FODDER)[1L]) %in% c("1", "true", "yes")
+}
 ncores_env <- suppressWarnings(as.integer(Sys.getenv("NCORES", "")))
 if (!is.na(ncores_env) && ncores_env >= 1L) {
   if (requireNamespace("data.table", quietly = TRUE)) {

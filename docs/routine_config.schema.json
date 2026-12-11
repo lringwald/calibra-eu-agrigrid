@@ -107,6 +107,16 @@
         "nuts2"
       ]
     },
+    "INCLUDE_ARABLE_FODDER": {
+      "type": "string",
+      "title": "Include Arable Fodder (OthAgr + MF1221)",
+      "description": "Include Arable Fodder (OthAgr + MF1221) -- Opt-in v1.1 mode: augment permanent grassland (LUM 15-25) ruminant carrying capacity with arable OthAgr fodder/temporary leys (EPIC mown-grassland yield capped by Eurostat EW-MFA MF1221) with zero soil/fertilizer double-counting ('0' = permanent grassland only, '1' = include arable fodder).",
+      "default": "0",
+      "enum": [
+        "0",
+        "1"
+      ]
+    },
     "GWP_VERSION": {
       "type": "string",
       "title": "IPCC GWP100 Metric Version",

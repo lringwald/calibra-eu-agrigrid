@@ -40,18 +40,24 @@ grazed_classes <- if (exists("lum_grass_legend", inherits = TRUE) && "grazing_mo
 } else {
   c(15:18, 23:25)
 }
-direct_forage_dm <- sum(lum_summary[lum_class %in% grazed_classes]$forage_dm_t)
-mown_forage_dm   <- sum(lum_summary[!(lum_class %in% grazed_classes)]$forage_dm_t)
+direct_forage_dm     <- sum(lum_summary[lum_class %in% grazed_classes]$forage_dm_t)
+mown_forage_dm       <- sum(lum_summary[!(lum_class %in% c(grazed_classes, 99L))]$forage_dm_t)
+arable_fodder_ha     <- sum(lum_summary[lum_class == 99L]$area_ha)
+arable_fodder_dm     <- sum(lum_summary[lum_class == 99L]$forage_dm_t)
+perm_pasture_ha      <- sum(lum_summary[lum_class != 99L]$area_ha)
+perm_forage_dm       <- sum(lum_summary[lum_class != 99L]$forage_dm_t)
 
 country_meta_row <- data.table(
   nuts0_id                   = curr_nuts0,
   country_label              = country_label,
   year                       = curr_year,
-  pasture_area_ha            = sum(cell_summary$area_ha),
-  forage_dm_t                = sum(cell_summary$forage_dm_t),
+  pasture_area_ha            = perm_pasture_ha,
+  arable_fodder_area_ha      = arable_fodder_ha,
+  forage_dm_t                = perm_forage_dm,
+  arable_fodder_dm_t         = arable_fodder_dm,
   direct_pasture_forage_dm_t = direct_forage_dm,
   mown_grass_forage_dm_t     = mown_forage_dm,
-  mean_yldf_t_dm_ha          = sum(cell_summary$forage_dm_t) / sum(cell_summary$area_ha),
+  mean_yldf_t_dm_ha          = if (perm_pasture_ha > 0) perm_forage_dm / perm_pasture_ha else 0,
   lsu_total                  = sum(cell_summary$lsu_total),
   grazing_feed_coef_t_dm_lsu = grazing_feed_coef_t_dm_lsu,
   direct_grazing_coef_t_lsu  = direct_forage_dm / sum(cell_summary$lsu_total),
@@ -70,6 +76,7 @@ country_meta_row <- data.table(
   ipf_stop_reason            = ipf_res$stop_reason,
   ipf_iterations             = ipf_res$iterations,
   gamma_level                = if (exists("GAMMA_LEVEL", inherits = TRUE)) tolower(as.character(GAMMA_LEVEL)[1L]) else "nuts0",
+  include_arable_fodder      = isTRUE(exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FODDER)),
   gwp_version                = GWP_VERSION,
   lum_file                   = if (exists("curr_lum_source", inherits = TRUE)) curr_lum_source$basename else basename(lum_file),
   unmanaged_grass_ha         = if (exists("curr_lum_source", inherits = TRUE)) curr_lum_source$unmanaged_grass_ha else NA_real_,

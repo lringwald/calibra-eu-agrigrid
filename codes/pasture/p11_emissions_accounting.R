@@ -117,11 +117,11 @@ ef5     <- pasture_constants[["EF5_leach_ipcc2019"]]
 ind_f   <- f_gasf * ef4 + f_leach * ef5
 
 temp_pasture[, `:=`(
-  co2_soc_t                 = -docpd_t_c_ha_yr * area_ha * c_co2,
-  n_synth_applied_kg        = nfert_synth_est_kg_ha * area_ha,
-  n2o_synth_fert_direct_t   = (nfert_synth_est_kg_ha * area_ha / 1000) * ef1 * n_n2o,
-  n2o_synth_fert_indirect_t = (nfert_synth_est_kg_ha * area_ha / 1000) * ind_f * n_n2o,
-  n2o_epic_raw_nfert_diag_t = (nfert_kg_ha * area_ha / 1000) * (ef1 + ind_f) * n_n2o
+  co2_soc_t                 = fifelse(is.na(docpd_t_c_ha_yr), 0, -docpd_t_c_ha_yr * area_ha * c_co2),
+  n_synth_applied_kg        = fifelse(is.na(nfert_synth_est_kg_ha), 0, nfert_synth_est_kg_ha * area_ha),
+  n2o_synth_fert_direct_t   = fifelse(is.na(nfert_synth_est_kg_ha), 0, (nfert_synth_est_kg_ha * area_ha / 1000) * ef1 * n_n2o),
+  n2o_synth_fert_indirect_t = fifelse(is.na(nfert_synth_est_kg_ha), 0, (nfert_synth_est_kg_ha * area_ha / 1000) * ind_f * n_n2o),
+  n2o_epic_raw_nfert_diag_t = fifelse(is.na(nfert_kg_ha), 0, (nfert_kg_ha * area_ha / 1000) * (ef1 + ind_f) * n_n2o)
 )]
 temp_pasture[, `:=`(
   n2o_synth_fert_total_t  = n2o_synth_fert_direct_t + n2o_synth_fert_indirect_t,

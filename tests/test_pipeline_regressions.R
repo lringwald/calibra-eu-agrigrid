@@ -1398,4 +1398,124 @@ stopifnot(
   abs(dt_ie_mk18_hm[nuts2_id == "IE06"]$milk_cow_t_eurostat - 1271830) < 1e-9
 )
 cat("PASS [22] Area-weighted Ireland NUTS 2013->2016 (IE01/IE02->IE04/IE05/IE06) crosswalk\n")
+
+## 23. Opt-in v1.1 INCLUDE_ARABLE_FODDER (OthAgr + EPIC mown grass + MF1221 cap, zero soil double-counting)
+td_fod <- tempfile("test_fodder_")
+dir.create(file.path(td_fod, "t_fod"), recursive = TRUE, showWarnings = FALSE)
+crop_pq_fod <- file.path(td_fod, "test_cropland_alloc.parquet")
+arrow::write_parquet(data.table(
+  nuts0_id   = rep("FI", 3),
+  year       = rep("2018", 3),
+  grid_id    = c("1kmE5000N4200", "1kmE5001N4200", "1kmE5002N4200"),
+  crop_code  = c("OthAgr", "OthAgr", "Barl"),
+  mgmt_class = c("M4.rf", "M2.rf", "M4.rf"),
+  area_km2   = c(0.80, 1.20, 0.50)
+), crop_pq_fod)
+
+e23 <- new.env(parent = globalenv())
+e23$curr_nuts0 <- "FI"
+e23$country_label <- "Finland"
+e23$curr_year <- "2018"
+e23$PASTURE_RESULT_TAG <- "t_fod"
+e23$res_file <- file.path(td_fod, "t_fod", "pasture_FI_2018_t_fod.rds")
+e23$OUTPUT_DIR <- td_fod
+e23$get_output_dir <- function() td_fod
+e23$INCLUDE_ARABLE_FODDER <- TRUE
+e23$CROPLAND_ALLOC_PARQUET <- crop_pq_fod
+e23$USE_EUROSTAT_PRIORS <- FALSE
+e23$GAMMA_LEVEL <- "nuts0"
+e23$FAOSTAT_EMISSION_SOURCE <- "FAO TIER 1"
+e23$GWP_VERSION <- "AR6"
+e23$EXPORT_PASTURE_SPATIAL <- FALSE
+e23$pasture_constants <- load_pasture_constants("./codes/support/dictionaries/pasture_reference_constants.csv")
+e23$gwp_pair <- resolve_gwp("AR6", e23$pasture_constants)
+e23$lum_grass_legend <- load_lookup_csv("./codes/support/dictionaries/lum_grass_classes.csv", req_cols = c("lum_class", "grazing_mode"), key_cols = "lum_class")
+e23$pasture_band_catalogue_csv <- "./codes/support/dictionaries/pasture_band_catalogue.csv"
+e23$band_catalogue <- load_lookup_csv("./codes/support/dictionaries/pasture_band_catalogue.csv", req_cols = c("band_index", "band_name", "variable_type"), key_cols = "band_index")
+e23$lum_file <- "synthetic_lum_2018.tif"
+e23$curr_fallbacks <- list()
+e23$curr_ledger <- list()
+e23$start_area_ha <- 10.0
+e23$curr_grid <- data.table(
+  grid_id  = c("1kmE5000N4200", "1kmE5001N4200", "1kmE5002N4200"),
+  x_laea_m = c(5000500, 5001500, 5002500),
+  y_laea_m = rep(4200500, 3),
+  simu_id  = c("901", "901", "901"),
+  nuts2_id = c("FI1D", "FI1D", "FI1D")
+)
+e23$temp_pasture <- data.table(
+  grid_id   = "1kmE5000N4200",
+  x_laea_m  = 5000500,
+  y_laea_m  = 4200500,
+  simu_id   = "901",
+  nuts2_id  = "FI1D",
+  lum_class = 22L,
+  area_ha   = 10.0,
+  area_km2  = 0.10
+)
+e23$EPIC_grass_params <- data.table(
+  simu_id               = rep("901", 3),
+  lum_class             = c(20L, 21L, 22L),
+  yldf_t_dm_ha          = c(5.0, 3.5, 2.0),
+  ocpd_t_c_ha           = c(80, 75, 70),
+  docpd_t_c_ha_yr       = c(0.10, 0.08, 0.05),
+  nfert_kg_ha           = c(100, 70, 40),
+  fco_kg_c_ha           = c(300, 200, 100),
+  rsdc_kg_c_ha          = c(100, 80, 60),
+  nfert_org_est_kg_ha   = c(25, 16.67, 8.33),
+  nfert_synth_est_kg_ha = c(75, 53.33, 31.67),
+  grazing_mode          = rep("mown_grassland", 3)
+)
+e23$epic_eu_means <- data.table(
+  lum_class = c(20L, 21L, 22L),
+  yldf_eu = c(5.0, 3.5, 2.0), ocpd_eu = c(80, 75, 70), docpd_eu = c(0.10, 0.08, 0.05),
+  nfert_eu = c(100, 70, 40), fco_eu = c(300, 200, 100), rsdc_eu = c(100, 80, 60),
+  nfert_org_est_kg_ha_eu = c(25, 16.67, 8.33), nfert_synth_est_kg_ha_eu = c(75, 53.33, 31.67)
+)
+e23$curr_eurostat_mfa <- data.table(nuts0_id = "FI", year = "2018", mfa_fodder_crops_dm_t = 500.0, mfa_grazed_biomass_dm_t = 20.0)
+e23$curr_eurostat_milk <- data.table()
+e23$curr_accounts <- data.table(
+  species = c("dairy_cattle", "non_dairy_cattle", "sheep", "goats"),
+  heads = c(100, 200, 50, 0),
+  lsu = c(90, 180, 5, 0),
+  lsu_per_head = c(0.9, 0.9, 0.1, 0.1),
+  milk_t = c(800, 0, 0, 0), meat_t = c(10, 30, 1, 0),
+  milk_t_head = c(8, 0, 0, 0), meat_t_head = c(0.1, 0.15, 0.02, 0),
+  ch4_enteric_t = c(12, 14, 0.4, 0), ch4_manure_mgt_t = c(2, 2, 0.02, 0),
+  n2o_manure_mgt_dir_t = c(0.05, 0.05, 0.001, 0), n2o_manure_mgt_ind_t = c(0.02, 0.02, 0.0005, 0),
+  n2o_pasture_prp_dir_t = c(0.01, 0.02, 0.001, 0), n2o_pasture_prp_ind_t = c(0.005, 0.01, 0.0005, 0),
+  n2o_manure_apl_dir_t = c(0.02, 0.02, 0.0005, 0), n2o_manure_apl_ind_t = c(0.005, 0.005, 0.0001, 0),
+  n2o_pasture_prp_total_t = c(0.015, 0.03, 0.0015, 0),
+  n_excreted_total_kg = c(10000, 12000, 400, 0),
+  n_left_on_pasture_kg = c(2000, 3000, 200, 0),
+  n_treated_mms_kg = c(8000, 9000, 200, 0),
+  n_applied_soils_kg = c(6000, 7000, 150, 0),
+  ch4_enteric_t_head = c(0.12, 0.07, 0.008, 0), ch4_manure_mgt_t_head = c(0.02, 0.01, 0.0004, 0),
+  n2o_manure_mgt_dir_t_head = c(0.0005, 0.00025, 0.00002, 0), n2o_manure_mgt_ind_t_head = c(0.0002, 0.0001, 0.00001, 0),
+  n2o_pasture_prp_dir_t_head = c(0.0001, 0.0001, 0.00002, 0), n2o_pasture_prp_ind_t_head = c(0.00005, 0.00005, 0.00001, 0),
+  n2o_manure_apl_dir_t_head = c(0.0002, 0.0001, 0.00001, 0), n2o_manure_apl_ind_t_head = c(0.00005, 0.000025, 0.000002, 0),
+  n_excreted_kg_head = c(100, 60, 8, 0), n_left_on_pasture_kg_head = c(20, 15, 4, 0),
+  n_treated_mms_kg_head = c(80, 45, 4, 0), n_applied_soils_kg_head = c(60, 35, 3, 0),
+  ch4_enteric_unfccc_t_head = NA_real_, ch4_manure_mgt_unfccc_t_head = NA_real_, n2o_manure_mgt_dir_unfccc_t_head = NA_real_
+)
+
+sys.source("./codes/pasture/p07_load_epic_grass.R", envir = e23)
+sys.source("./codes/pasture/p09_livestock_disaggregation.R", envir = e23)
+sys.source("./codes/pasture/p10_milk_meat_production.R", envir = e23)
+sys.source("./codes/pasture/p11_emissions_accounting.R", envir = e23)
+sys.source("./codes/pasture/p12_country_outputs.R", envir = e23)
+
+fod_rows <- e23$lum_summary[lum_class == 99L]
+stopifnot(
+  nrow(fod_rows) == 2L,
+  abs(sum(fod_rows$forage_dm_t) - 500.0) < 1e-6,
+  all(abs(fod_rows$co2_soc_t) < 1e-12),
+  all(abs(fod_rows$n2o_synth_fert_total_t) < 1e-12),
+  all(abs(fod_rows$ghg_pasture_soil_co2e_t) < 1e-12),
+  abs(sum(e23$cell_summary$lsu_total) - 275.0) < 1e-6,
+  abs(e23$country_meta_row$pasture_area_ha - 10.0) < 1e-9,
+  e23$country_meta_row$arable_fodder_area_ha > 0,
+  identical(as.character(e23$lum_grass_legend[lum_class == 99L]$system_label), "arable_fodder")
+)
+cat("PASS [23] Opt-in v1.1 INCLUDE_ARABLE_FODDER (OthAgr + MF1221 cap, zero soil double-counting)\n")
 cat("\nALL PIPELINE REGRESSION TESTS PASSED.\n")

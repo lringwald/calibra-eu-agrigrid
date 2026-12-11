@@ -92,6 +92,7 @@ def routine(name, task, tag, years="2018", countries="all", result_tag="pasture_
         "EMISSION_SOURCE": "FAO TIER 1",
         "USE_EUROSTAT_PRIORS": "1",
         "GAMMA_LEVEL": "nuts0",
+        "INCLUDE_ARABLE_FODDER": "0",
         "GWP_VERSION": "AR6",
         "EXPORT_SPATIAL": "1",
         "EXPORT_COUNTRY_GPKG": "0",
@@ -243,6 +244,34 @@ pasture_2018_nuts2 = routine(
     task="pasture", tag="pasture-2018-nuts2", years="2018", countries="all",
     result_tag="pasture_2018_nuts2", cores=8, ram_gb=64, disk_local_gb=40, disk_work_gb=80, hours=12,
     extra_conf={"GAMMA_LEVEL": "nuts2"},
+)
+
+trial_fodder = routine(
+    "v1.1 trial arable fodder + pasture (FI, DK, BE, NL, AT 2018)",
+    task="all", tag="trial-fodder-2018", years="2018", countries="FI,DK,BE,NL,AT",
+    result_tag="trial_fodder_2018", cores=4, ram_gb=32, disk_local_gb=30, disk_work_gb=60, hours=4,
+    extra_conf={"INCLUDE_ARABLE_FODDER": "1"},
+)
+
+all_2000_fodder = routine(
+    "v1.1 pasture + cropland + arable fodder (2000)",
+    task="all", tag="all-2000-fodder", years="2000", countries="all",
+    result_tag="ibiom_2000_fodder", cores=4, ram_gb=32, disk_local_gb=30, disk_work_gb=80, hours=36,
+    extra_conf={"INCLUDE_ARABLE_FODDER": "1"},
+)
+
+all_2010_fodder = routine(
+    "v1.1 pasture + cropland + arable fodder (2010)",
+    task="all", tag="all-2010-fodder", years="2010", countries="all",
+    result_tag="ibiom_2010_fodder", cores=4, ram_gb=32, disk_local_gb=30, disk_work_gb=80, hours=36,
+    extra_conf={"INCLUDE_ARABLE_FODDER": "1"},
+)
+
+all_2018_fodder = routine(
+    "v1.1 pasture + cropland + arable fodder (2018)",
+    task="all", tag="all-2018-fodder", years="2018", countries="all",
+    result_tag="ibiom_2018_fodder", cores=4, ram_gb=32, disk_local_gb=30, disk_work_gb=80, hours=36,
+    extra_conf={"INCLUDE_ARABLE_FODDER": "1"},
 )
 
 all_tasks = all_2018

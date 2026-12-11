@@ -11,3 +11,4 @@ lum_class,system_label,lum_name,grazing_mode,allow_synth_nfert,source_ref
 24,silvopastoral,Silvo-pastoral agroforestry,direct_pasture,FALSE,"input/EPIC/Grassland/LUMClasses.xlsx"
 25,seminatural_grass,Managed semi-natural and natural grassland,direct_pasture,FALSE,"input/EPIC/Grassland/LUMClasses.xlsx"
 26,unmanaged_grass,Unmanaged semi-natural and natural grassland,unmanaged,FALSE,"input/EPIC/Grassland/LUMClasses.xlsx"
+99,arable_fodder,Arable fodder / temporary grassland (OthAgr),arable_fodder,FALSE,"Cropland OthAgr (LUM 2001-2005) + Eurostat EW-MFA MF1221"
