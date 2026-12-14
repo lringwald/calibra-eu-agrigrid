@@ -144,6 +144,91 @@ if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FO
           raw_dm_t    = sum(as.numeric(area_km2) * 100 * as.numeric(yldf_mown))
         ), by = .(grid_id, x_laea_m, y_laea_m, simu_id, nuts2_id)]
 
+        ## Weight OthAgr cells by Storm CAPRI FARA + ROOF share of residual OthAgr priors
+        storm_fod_applied <- FALSE
+        mean_w_fod <- 1.0
+        storm_prior_path <- if (exists("STORM_PRIOR_FILE", inherits = TRUE) &&
+                                !is.null(STORM_PRIOR_FILE) &&
+                                nzchar(STORM_PRIOR_FILE)) {
+          as.character(STORM_PRIOR_FILE)[1L]
+        } else if (exists("prior_dir", inherits = TRUE) && !is.null(prior_dir) &&
+                   nzchar(prior_dir) && dir.exists(prior_dir)) {
+          p_cands <- sort(list.files(prior_dir, full.names = TRUE))
+          p_cands <- p_cands[!grepl("\\.(ovr|qml|aux|xml|yaml|json|csv|txt)$", p_cands, ignore.case = TRUE)]
+          p_yr <- p_cands[grepl(as.character(curr_year), basename(p_cands))]
+          if (length(p_yr) == 1L) p_yr[1L] else NA_character_
+        } else {
+          NA_character_
+        }
+
+        if (!is.na(storm_prior_path) && nzchar(storm_prior_path) && file.exists(storm_prior_path)) {
+          sb_path <- if (exists("storm_prior_bands_csv", inherits = TRUE) &&
+                         !is.null(storm_prior_bands_csv) &&
+                         file.exists(storm_prior_bands_csv)) {
+            storm_prior_bands_csv
+          } else {
+            "codes/support/dictionaries/storm_prior_bands.csv"
+          }
+          storm_bands_tbl <- load_lookup_csv(sb_path, req_cols = c("band_index", "capri_band_code"), key_cols = "band_index")
+          fod_codes     <- c("FARA", "ROOF")
+          non_fod_codes <- c("CITR", "FRUI", "INDU", "OLIV", "TOBA", "VEGE", "VINY")
+          use_bands     <- storm_bands_tbl[capri_band_code %in% c(fod_codes, non_fod_codes)][order(band_index)]
+
+          storm_src <- if (exists(".stage_local_lum_cache", mode = "function")) .stage_local_lum_cache(storm_prior_path) else storm_prior_path
+          pr_r <- read_geo_raster(storm_src, expected_crs = "EPSG:3035", expected_res = NULL, label = "Storm_CAPRI_fodder_priors")
+          pr_sub <- pr_r[[use_bands$band_index]]
+          ext_fod <- terra::ext(
+            min(fod_cell$x_laea_m + 500) - 2000, max(fod_cell$x_laea_m + 500) + 2000,
+            min(fod_cell$y_laea_m + 500) - 2000, max(fod_cell$y_laea_m + 500) + 2000
+          )
+          pr_crop <- terra::crop(pr_sub, ext_fod)
+          pr_ext <- data.table::as.data.table(terra::extract(pr_crop, as.matrix(fod_cell[, .(x_laea_m + 500, y_laea_m + 500)])))
+          rm(pr_crop, pr_sub, pr_r)
+          if ("ID" %in% names(pr_ext)) pr_ext[, ID := NULL]
+          data.table::setnames(pr_ext, seq_len(nrow(use_bands)), as.character(use_bands$capri_band_code))
+
+          fod_present     <- intersect(fod_codes, names(pr_ext))
+          non_fod_present <- intersect(non_fod_codes, names(pr_ext))
+          fod_p <- if (length(fod_present) > 0L) rowSums(as.matrix(pr_ext[, ..fod_present]), na.rm = TRUE) / 1000 else rep(0, nrow(fod_cell))
+          non_p <- if (length(non_fod_present) > 0L) rowSums(as.matrix(pr_ext[, ..non_fod_present]), na.rm = TRUE) / 1000 else rep(0, nrow(fod_cell))
+          oth_p <- fod_p + non_p
+
+          w_fod <- data.table::fifelse(oth_p > 0, fod_p / oth_p, NA_real_)
+          if (any(is.na(w_fod))) {
+            ctry_w <- wm_safe(w_fod, fod_cell$raw_area_ha)
+            if (is.na(ctry_w) || !is.finite(ctry_w)) {
+              ctry_w <- 1.0
+              curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+                stage = "p07_arable_fodder", nuts0_id = curr_nuts0, year = curr_year,
+                kind = "arable_fodder_storm_prior_zero",
+                requested = "Storm CAPRI FARA+ROOF share across OthAgr cells",
+                used = "uniform OthAgr weighting (w_fod = 1.0)",
+                affected_share = 1.0,
+                reason = "Country has zero Storm CAPRI OthAgr prior values across OthAgr cells"
+              )
+            }
+            w_fod[is.na(w_fod)] <- ctry_w
+          }
+          orig_raw_area <- fod_cell$raw_area_ha
+          mean_w_fod <- wm_safe(w_fod, orig_raw_area)
+          if (is.na(mean_w_fod)) mean_w_fod <- 1.0
+          fod_cell[, `:=`(
+            raw_area_ha = raw_area_ha * w_fod,
+            raw_dm_t    = raw_dm_t * w_fod
+          )]
+          fod_cell <- fod_cell[raw_area_ha > 0 & raw_dm_t > 0]
+          storm_fod_applied <- TRUE
+        } else {
+          curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+            stage = "p07_arable_fodder", nuts0_id = curr_nuts0, year = curr_year,
+            kind = "arable_fodder_storm_prior_missing",
+            requested = "Storm CAPRI prior raster for FARA+ROOF weighting",
+            used = "uniform OthAgr weighting (w_fod = 1.0)",
+            affected_share = 1.0,
+            reason = "Storm prior raster not found for target year; using uniform OthAgr weights"
+          )
+        }
+
         perm_cell <- temp_pasture[, .(perm_ha = sum(area_ha)), by = grid_id]
         fod_cell <- merge(fod_cell, perm_cell, by = "grid_id", all.x = TRUE)
         fod_cell[is.na(perm_ha), perm_ha := 0]
@@ -222,14 +307,14 @@ if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FO
             fod_dm <- sum(fodder_dt$forage_dm_t)
             curr_ledger[[length(curr_ledger) + 1L]] <- new_ledger_entry(
               "p07_arable_fodder", curr_nuts0, curr_year, "arable_fodder_area_ha", "ha",
-              fod_ha, fod_ha, sprintf("OthAgr capped scale_f=%.4f (%d cells)", scale_f, nrow(fodder_dt))
+              fod_ha, fod_ha, sprintf("OthAgr capped scale_f=%.4f, storm_fara_roof_mean_w=%.4f (%d cells)", scale_f, mean_w_fod, nrow(fodder_dt))
             )
             curr_ledger[[length(curr_ledger) + 1L]] <- new_ledger_entry(
               "p07_arable_fodder", curr_nuts0, curr_year, "arable_fodder_dm_t", "t DM",
-              fod_dm, fod_dm, sprintf("MF1221_cap=%.0f t DM", ifelse(is.na(mfa_fod_val), NA_real_, mfa_fod_val))
+              fod_dm, fod_dm, sprintf("MF1221_cap=%.0f t DM (storm=%s)", ifelse(is.na(mfa_fod_val), NA_real_, mfa_fod_val), storm_fod_applied)
             )
-            message(sprintf("  [p07] Arable fodder (lum=99): +%.1f ha, +%.0f t DM (scale_f=%.4f).",
-                            fod_ha, fod_dm, scale_f))
+            message(sprintf("  [p07] Arable fodder (lum=99): +%.1f ha, +%.0f t DM (scale_f=%.4f, storm_fara_roof_mean_w=%.4f).",
+                            fod_ha, fod_dm, scale_f, mean_w_fod))
           }
         }
       }

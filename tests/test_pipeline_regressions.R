@@ -1412,6 +1412,16 @@ arrow::write_parquet(data.table(
   area_km2   = c(0.80, 1.20, 0.50)
 ), crop_pq_fod)
 
+storm_fod_tif <- file.path(td_fod, "storm_2018.tif")
+r_storm <- terra::rast(nrows = 3, ncols = 5, xmin = 4999000, xmax = 5004000, ymin = 4199000, ymax = 4202000, crs = "EPSG:3035", nlyrs = 26)
+terra::values(r_storm) <- 0
+c_fod <- terra::cellFromXY(r_storm, cbind(5000500, 4200500))
+c_vin <- terra::cellFromXY(r_storm, cbind(5001500, 4200500))
+r_storm[[5]][c_fod]  <- 500
+r_storm[[17]][c_fod] <- 100
+r_storm[[26]][c_vin] <- 500
+terra::writeRaster(r_storm, storm_fod_tif, overwrite = TRUE)
+
 e23 <- new.env(parent = globalenv())
 e23$curr_nuts0 <- "FI"
 e23$country_label <- "Finland"
@@ -1422,6 +1432,8 @@ e23$OUTPUT_DIR <- td_fod
 e23$get_output_dir <- function() td_fod
 e23$INCLUDE_ARABLE_FODDER <- TRUE
 e23$CROPLAND_ALLOC_PARQUET <- crop_pq_fod
+e23$STORM_PRIOR_FILE <- storm_fod_tif
+e23$storm_prior_bands_csv <- "./codes/support/dictionaries/storm_prior_bands.csv"
 e23$USE_EUROSTAT_PRIORS <- FALSE
 e23$GAMMA_LEVEL <- "nuts0"
 e23$FAOSTAT_EMISSION_SOURCE <- "FAO TIER 1"
@@ -1438,15 +1450,15 @@ e23$curr_ledger <- list()
 e23$start_area_ha <- 10.0
 e23$curr_grid <- data.table(
   grid_id  = c("1kmE5000N4200", "1kmE5001N4200", "1kmE5002N4200"),
-  x_laea_m = c(5000500, 5001500, 5002500),
-  y_laea_m = rep(4200500, 3),
+  x_laea_m = c(5000000, 5001000, 5002000),
+  y_laea_m = rep(4200000, 3),
   simu_id  = c("901", "901", "901"),
   nuts2_id = c("FI1D", "FI1D", "FI1D")
 )
 e23$temp_pasture <- data.table(
   grid_id   = "1kmE5000N4200",
-  x_laea_m  = 5000500,
-  y_laea_m  = 4200500,
+  x_laea_m  = 5000000,
+  y_laea_m  = 4200000,
   simu_id   = "901",
   nuts2_id  = "FI1D",
   lum_class = 22L,
@@ -1507,15 +1519,17 @@ sys.source("./codes/pasture/p12_country_outputs.R", envir = e23)
 
 fod_rows <- e23$lum_summary[lum_class == 99L]
 stopifnot(
-  nrow(fod_rows) == 2L,
-  abs(sum(fod_rows$forage_dm_t) - 500.0) < 1e-6,
+  nrow(fod_rows) == 1L,
+  identical(as.character(fod_rows$grid_id), "1kmE5000N4200"),
+  nrow(e23$cell_summary[grid_id == "1kmE5001N4200"]) == 0L,
+  abs(sum(fod_rows$forage_dm_t) - 400.0) < 1e-6,
   all(abs(fod_rows$co2_soc_t) < 1e-12),
   all(abs(fod_rows$n2o_synth_fert_total_t) < 1e-12),
   all(abs(fod_rows$ghg_pasture_soil_co2e_t) < 1e-12),
   abs(sum(e23$cell_summary$lsu_total) - 275.0) < 1e-6,
   abs(e23$country_meta_row$pasture_area_ha - 10.0) < 1e-9,
-  e23$country_meta_row$arable_fodder_area_ha > 0,
+  abs(e23$country_meta_row$arable_fodder_area_ha - 80.0) < 1e-6,
   identical(as.character(e23$lum_grass_legend[lum_class == 99L]$system_label), "arable_fodder")
 )
-cat("PASS [23] Opt-in v1.1 INCLUDE_ARABLE_FODDER (OthAgr + MF1221 cap, zero soil double-counting)\n")
+cat("PASS [23] Opt-in v1.1 INCLUDE_ARABLE_FODDER (Storm FARA+ROOF weighted OthAgr + MF1221 cap, zero soil double-counting)\n")
 cat("\nALL PIPELINE REGRESSION TESTS PASSED.\n")
