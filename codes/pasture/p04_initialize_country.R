@@ -63,9 +63,14 @@ if (nrow(curr_accounts) != 4L) {
                curr_nuts0, curr_year, nrow(curr_accounts)))
 }
 
-curr_eurostat_lsk  <- eurostat_priors$nuts2_livestock[nuts0_id == curr_nuts0 & year == curr_year]
-curr_eurostat_milk <- eurostat_priors$nuts2_milk[nuts0_id == curr_nuts0 & year == curr_year]
-curr_eurostat_mfa  <- eurostat_priors$nat_mfa[nuts0_id == curr_nuts0 & year == curr_year]
+curr_eurostat_lsk    <- eurostat_priors$nuts2_livestock[nuts0_id == curr_nuts0 & year == curr_year]
+curr_eurostat_milk   <- eurostat_priors$nuts2_milk[nuts0_id == curr_nuts0 & year == curr_year]
+curr_eurostat_mfa    <- eurostat_priors$nat_mfa[nuts0_id == curr_nuts0 & year == curr_year]
+curr_eurostat_fodder <- if (!is.null(eurostat_priors$nat_fodder) && nrow(eurostat_priors$nat_fodder) > 0L) {
+  eurostat_priors$nat_fodder[nuts0_id == curr_nuts0 & year == curr_year]
+} else {
+  data.table::data.table()
+}
 
 message(sprintf("  [p04] %s (%s): %d grid cells, %.2f M LSU (FAOSTAT)",
                 curr_nuts0, curr_year, nrow(curr_grid), sum(curr_accounts$lsu, na.rm = TRUE) / 1e6))

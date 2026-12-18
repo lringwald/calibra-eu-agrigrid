@@ -80,7 +80,12 @@ country_meta_row <- data.table(
   gwp_version                = GWP_VERSION,
   lum_file                   = if (exists("curr_lum_source", inherits = TRUE)) curr_lum_source$basename else basename(lum_file),
   unmanaged_grass_ha         = if (exists("curr_lum_source", inherits = TRUE)) curr_lum_source$unmanaged_grass_ha else NA_real_,
+  unmanaged_grass_dm_t       = sum(lum_summary[lum_class == 26L]$forage_dm_t),
   heterogeneous_grass_ha     = if (exists("curr_lum_source", inherits = TRUE)) curr_lum_source$heterogeneous_grass_ha else NA_real_,
+  het_grass_int_ha           = sum(lum_summary[lum_class == 4012L]$area_ha),
+  het_grass_int_dm_t         = sum(lum_summary[lum_class == 4012L]$forage_dm_t),
+  het_grass_ext_ha           = sum(lum_summary[lum_class == 4013L]$area_ha),
+  het_grass_ext_dm_t         = sum(lum_summary[lum_class == 4013L]$forage_dm_t),
   leftover_grass_ha          = if (exists("curr_lum_source", inherits = TRUE)) curr_lum_source$leftover_grass_ha else NA_real_,
   raster_table_max_rel_diff  = NA_real_
 )

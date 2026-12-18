@@ -97,7 +97,9 @@ attach_grass_sys <- function(dt) {
 attach_grass_sys(lum_all)
 attach_grass_sys(sp_alloc)
 
-stopifnot(abs(sum(cell_all$area_ha) - sum(lum_all$area_ha)) <= 1e-6 * sum(lum_all$area_ha))
+tot_cell_forage_ha <- sum(cell_all$area_ha) + if ("arable_fodder_area_ha" %in% names(cell_all)) sum(cell_all$arable_fodder_area_ha) else 0
+stopifnot(abs(tot_cell_forage_ha - sum(lum_all$area_ha)) <= 1e-6 * sum(lum_all$area_ha))
+stopifnot(abs(sum(cell_all$area_ha) - sum(lum_all[lum_class != 99L]$area_ha)) <= 1e-6 * max(1, sum(lum_all$area_ha)))
 stopifnot(abs(sum(cell_all$co2_soc_t) - sum(lum_all$co2_soc_t)) <= 1e-6 * max(1, sum(abs(lum_all$co2_soc_t))))
 stopifnot(abs(sum(cell_all$lsu_total) - sum(sp_alloc$lsu)) <= 1e-6 * sum(sp_alloc$lsu))
 
@@ -227,7 +229,7 @@ if (exists("EXPORT_PASTURE_SPATIAL", inherits = TRUE) && isTRUE(EXPORT_PASTURE_S
       gc(verbose = FALSE)
 
       ## 4-Level Dual-Hierarchy EU 1 km Livestock COGs (LSU & heads: semantic system_label x species)
-      sp_yr <- sp_alloc[as.character(year) == yr]
+      sp_yr <- sp_alloc[as.character(year) == yr, .(grid_id, x_laea_m, y_laea_m, system_label, species, lsu, heads)]
       if (nrow(sp_yr) > 0L) {
         if (!all(c("x_laea_m", "y_laea_m") %in% names(sp_yr)) || anyNA(sp_yr$x_laea_m) || anyNA(sp_yr$y_laea_m)) {
           stop(sprintf("[p13] sp_alloc is missing valid x_laea_m/y_laea_m coordinates for year %s.", yr))
@@ -310,7 +312,7 @@ if (exists("EXPORT_PASTURE_SPATIAL", inherits = TRUE) && isTRUE(EXPORT_PASTURE_S
           )
           message(sprintf("  [p13] Exported Livestock %s 4-level hierarchy COG (%d bands, %s; max rel diff %.2e)",
                           hm$suffix, length(h_lsk$band_names), yr, rt_h$max_rel_diff))
-          rm(h_lsk)
+          rm(h_lsk); gc(verbose = FALSE)
         }
       }
       rm(sp_yr); gc(verbose = FALSE)

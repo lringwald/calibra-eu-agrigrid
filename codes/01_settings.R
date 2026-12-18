@@ -207,4 +207,5 @@ faostat_accounts_pq_path     <- resolve_input_path("targets/pasture/faostat_nati
 eurostat_priors_rds_path     <- resolve_input_path("targets/pasture/eurostat_priors_nuts2.rds", input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR)
 eurostat_priors_lsk_pq_path  <- resolve_input_path("targets/pasture/eurostat_priors_nuts2_livestock.parquet", input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR)
 eurostat_priors_milk_pq_path <- resolve_input_path("targets/pasture/eurostat_priors_nuts2_milk.parquet", input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR)
-eurostat_priors_mfa_pq_path  <- resolve_input_path("targets/pasture/eurostat_priors_nat_mfa.parquet", input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR)
+eurostat_priors_mfa_pq_path    <- resolve_input_path("targets/pasture/eurostat_priors_nat_mfa.parquet", input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR)
+eurostat_priors_fodder_pq_path <- resolve_input_path("targets/pasture/eurostat_priors_nat_fodder.parquet", input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR)

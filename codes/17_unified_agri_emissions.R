@@ -148,9 +148,9 @@ build_unified_agri_emissions <- function(out_root, run_id, gwp_version = "AR6",
 
   uni <- merge(crop_cell, past_cell, by = c("grid_id", "year"), all = TRUE)
   uni[, `:=`(
-    x_laea_m = data.table::fcoalesce(x_laea_m_c, x_laea_m_p),
-    y_laea_m = data.table::fcoalesce(y_laea_m_c, y_laea_m_p),
-    nuts0_id = data.table::fcoalesce(nuts0_id_p, nuts0_id_c)
+    x_laea_m = data.table::fcoalesce(as.numeric(x_laea_m_c), as.numeric(x_laea_m_p)),
+    y_laea_m = data.table::fcoalesce(as.numeric(y_laea_m_c), as.numeric(y_laea_m_p)),
+    nuts0_id = data.table::fcoalesce(as.character(nuts0_id_p), as.character(nuts0_id_c))
   )]
   uni[, c("x_laea_m_c", "y_laea_m_c", "nuts0_id_c", "x_laea_m_p", "y_laea_m_p", "nuts0_id_p") := NULL]
 

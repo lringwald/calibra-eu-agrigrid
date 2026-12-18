@@ -34,13 +34,13 @@ if (nrow(lum_ext$agg_1km) == 0L) {
     affected_share = 1.0,
     reason = sprintf(
       "Zero 100 m managed grassland pixels in LUM classes (%s) in %s (aux ha: G12_26=%.0f, C1C2_4012_4013=%.0f, leftover_40000=%.0f)",
-      paste(range(lum_grass_map), collapse = "-"), basename(lum_file),
+      fmt_lum_set(lum_grass_map), basename(lum_file),
       unmanaged_grass_ha, heterogeneous_grass_ha, leftover_grass_ha
     )
   )
   message(sprintf(
     "  [p05] SKIPPING %s (%s): 0 managed pasture pixels in LUM (%s) — logged in manifest fallbacks.",
-    curr_nuts0, curr_year, paste(range(lum_grass_map), collapse = "-")
+    curr_nuts0, curr_year, fmt_lum_set(lum_grass_map)
   ))
   rm(lum_ext)
 } else {
@@ -68,9 +68,11 @@ if (nrow(lum_ext$agg_1km) == 0L) {
   curr_ledger[[length(curr_ledger) + 1L]] <- new_ledger_entry(
     "p05_startmap", curr_nuts0, curr_year, "pasture_area_ha", "ha",
     start_area_ha, start_area_ha,
-    sprintf("LUM classes %s (%d cells); excluded aux ha: G12_26=%.0f, C1C2_4012_4013=%.0f, leftover_40000=%.0f; file=%s",
-            paste(range(lum_grass_map), collapse = "-"), uniqueN(temp_pasture$grid_id),
-            unmanaged_grass_ha, heterogeneous_grass_ha, leftover_grass_ha, basename(lum_file))
+    sprintf("LUM classes %s (%d cells); aux ha: G12_26=%.0f (%s), C1C2_4012_4013=%.0f (%s), leftover_40000=%.0f (excluded); file=%s",
+            fmt_lum_set(lum_grass_map), uniqueN(temp_pasture$grid_id),
+            unmanaged_grass_ha, if (26L %in% lum_grass_map) "included" else "excluded",
+            heterogeneous_grass_ha, if (any(c(4012L, 4013L) %in% lum_grass_map)) "included" else "excluded",
+            leftover_grass_ha, basename(lum_file))
   )
   message(sprintf("  [p05] Start map: %.1f ha (%.2f km^2) across %d cells x LUM rows.",
                   start_area_ha, start_area_km2, nrow(temp_pasture)))

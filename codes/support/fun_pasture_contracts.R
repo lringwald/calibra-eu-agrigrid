@@ -226,3 +226,16 @@ harmonize_legacy_nuts2_to_2016 <- function(
   }
   agg_vals[, ..orig_cols]
 }
+
+#' Format an integer LUM class vector cleanly as contiguous ranges (e.g. "15-26, 4012, 4013")
+fmt_lum_set <- function(x) {
+  v <- sort(unique(as.integer(x)))
+  v <- v[!is.na(v)]
+  if (length(v) == 0L) return("")
+  breaks <- c(0L, which(diff(v) != 1L), length(v))
+  parts <- vapply(seq_len(length(breaks) - 1L), function(k) {
+    seg <- v[(breaks[k] + 1L):breaks[k + 1L]]
+    if (length(seg) == 1L) as.character(seg) else sprintf("%d-%d", seg[1L], seg[length(seg)])
+  }, character(1L))
+  paste(parts, collapse = ", ")
+}

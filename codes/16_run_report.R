@@ -47,7 +47,7 @@ remote      <- sub("[.]git$", "", sub("^git@github.com:", "https://github.com/",
 commit_url  <- paste0(remote, "/commit/", commit)
 
 ## Load explicit run-scoped bundles (reuse in-memory if available, else .rds / verified .parquet)
-agg_res <- if (exists("agg_res", inherits = TRUE) && is.list(agg_res) && identical(agg_res$run_id, RESULT_TAG)) {
+agg_res <- if (exists("agg_res", inherits = TRUE) && is.list(agg_res) && identical(agg_res$run_id, RESULT_TAG) && !is.null(agg_res$final_alloc)) {
   agg_res
 } else {
   agg_path <- file.path(out_base_16, "aggregated", sprintf("%s_cropland_aggregated.rds", RESULT_TAG))

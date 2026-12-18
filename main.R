@@ -160,10 +160,17 @@ lum_files_resolved <- setNames(
   vapply(as.character(RUN_YEARS), function(y) resolve_lum_raster(y, lum_dir = lum_dir_resolved, input_dir = INPUT_DIR, must_exist = FALSE), character(1)),
   as.character(RUN_YEARS)
 )
+faostat_target_files <- vapply(as.character(RUN_YEARS), function(y) {
+  if (exists("resolve_cropland_target_file", mode = "function")) {
+    resolve_cropland_target_file(y, target_dir = target_dir_resolved, input_dir = INPUT_DIR, shared_input_dir = SHARED_INPUT_DIR, must_exist = FALSE)
+  } else {
+    NA_character_
+  }
+}, character(1))
 cand_input_files <- c(
   master_spatial_map_pq_path, master_xwalk_globiom_pq_path,
   epic_yields_path, epic_vars_path, crop_mapping_csv_path,
-  aquastat_irri_path, country_lookup_csv, crop_lookup_csv,
+  aquastat_irri_path, faostat_target_files, country_lookup_csv, crop_lookup_csv,
   lum_crop_classes_csv, cropland_layer_catalogue_csv
 )
 cand_input_files <- cand_input_files[!is.na(cand_input_files) & nzchar(cand_input_files) & file.exists(cand_input_files)]

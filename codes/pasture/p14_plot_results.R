@@ -27,7 +27,7 @@ plot_dir <- file.path(out_base_p14, "plot")
 dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
 
 ctry <- as_tibble(agg$country_all)
-lum_rng_p14 <- if (exists("lum_grass_map", inherits = TRUE) && length(lum_grass_map) > 0L) paste(range(lum_grass_map), collapse = "-") else "15-25"
+lum_rng_p14 <- if (exists("lum_grass_map", inherits = TRUE) && length(lum_grass_map) > 0L) fmt_lum_set(lum_grass_map) else "15-25"
 lbl_tot_p14 <- sprintf("Total gamma_c (LUM %s / LSU)", lum_rng_p14)
 
 coef_df <- ctry %>%

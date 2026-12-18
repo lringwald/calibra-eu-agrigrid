@@ -183,8 +183,10 @@ cell_summary <- lum_summary[, .(
   y_laea_m                   = y_laea_m[1L],
   simu_id                    = simu_id[1L],
   nuts2_id                   = nuts2_id[1L],
-  area_ha                    = sum(area_ha),
-  area_km2                   = sum(area_km2),
+  area_ha                    = sum(area_ha[lum_class != 99L]),
+  area_km2                   = sum(area_km2[lum_class != 99L]),
+  arable_fodder_area_ha      = sum(area_ha[lum_class == 99L]),
+  forage_area_total_ha       = sum(area_ha),
   forage_dm_t                = sum(forage_dm_t),
   n_ocpd__                   = sum(n_ocpd__),  d_ocpd__  = sum(d_ocpd__),
   n_docpd__                  = sum(n_docpd__), d_docpd__ = sum(d_docpd__),
@@ -218,19 +220,19 @@ cell_summary <- lum_summary[, .(
 ), by = grid_id]
 lum_summary[, c("n_ocpd__", "d_ocpd__", "n_docpd__", "d_docpd__", "n_nf__", "d_nf__", "n_nfs__", "d_nfs__") := NULL]
 cell_summary[, `:=`(
-  yldf_t_dm_ha     = forage_dm_t / area_ha,
+  yldf_t_dm_ha     = fifelse(forage_area_total_ha > 0, forage_dm_t / forage_area_total_ha, 0),
   ocpd_t_c_ha      = fifelse(d_ocpd__ > 0, n_ocpd__ / d_ocpd__, NA_real_),
   docpd_t_c_ha_yr  = fifelse(d_docpd__ > 0, n_docpd__ / d_docpd__, NA_real_),
   nfert_kg_ha      = fifelse(d_nf__ > 0, n_nf__ / d_nf__, NA_real_),
   nfert_synth_mean = fifelse(d_nfs__ > 0, n_nfs__ / d_nfs__, NA_real_)
 )]
-cell_summary[, c("n_ocpd__", "d_ocpd__", "n_docpd__", "d_docpd__", "n_nf__", "d_nf__", "n_nfs__", "d_nfs__") := NULL]
+cell_summary[, c("forage_area_total_ha", "n_ocpd__", "d_ocpd__", "n_docpd__", "d_docpd__", "n_nf__", "d_nf__", "n_nfs__", "d_nfs__") := NULL]
 
 assert_contract(
   cell_summary, sprintf("p11/%s_%s/cell_summary", curr_nuts0, curr_year),
-  req_cols     = c("grid_id", "x_laea_m", "y_laea_m", "area_ha", "forage_dm_t", "lsu_total", "ghg_total_co2e_t"),
+  req_cols     = c("grid_id", "x_laea_m", "y_laea_m", "area_ha", "arable_fodder_area_ha", "forage_dm_t", "lsu_total", "ghg_total_co2e_t"),
   key_cols     = "grid_id",
-  non_neg_cols = c("area_ha", "forage_dm_t", "lsu_total", "ghg_livestock_co2e_t")
+  non_neg_cols = c("area_ha", "arable_fodder_area_ha", "forage_dm_t", "lsu_total", "ghg_livestock_co2e_t")
 )
 
 chk_ghg <- merge(

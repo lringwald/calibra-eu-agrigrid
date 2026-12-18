@@ -409,19 +409,26 @@ rasterize_and_write_cog <- function(dt,
   ## Large high-res stack (e.g. 100 m country export): stream 1 band at a time to disk, then pack as COG
   tmp_dir <- tempfile("cog_bands_")
   dir.create(tmp_dir, recursive = TRUE, showWarnings = FALSE)
+  if (!dir.exists(tmp_dir)) { Sys.sleep(0.5); dir.create(tmp_dir, recursive = TRUE, showWarnings = FALSE) }
+  if (!dir.exists(tmp_dir)) stop(sprintf("[COG] Failed to create temp band dir: %s", tmp_dir), call. = FALSE)
+  tmp_dir <- normalizePath(tmp_dir, winslash = "/", mustWork = TRUE)
   on.exit(unlink(tmp_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
-  band_files <- vapply(seq_along(value_cols), function(i) {
+  band_files <- character(length(value_cols))
+  for (i in seq_along(value_cols)) {
     col <- value_cols[i]
     bf  <- file.path(tmp_dir, sprintf("band_%04d.tif", i))
-    r   <- tmpl
+    r   <- terra::rast(tmpl)
+    names(r) <- col
     v   <- rep(NA_real_, nc)
     v[cell_no] <- as.numeric(d[[col]])
     terra::values(r) <- v
-    names(r) <- col
+    rm(v)
     terra::writeRaster(r, bf, datatype = datatype, NAflag = nodata, gdal = c("COMPRESS=LZW"), overwrite = TRUE)
-    bf
-  }, character(1))
+    rm(r)
+    if (i %% 8L == 0L) gc(verbose = FALSE)
+    band_files[i] <- bf
+  }
 
   r_disk <- terra::rast(band_files)
   names(r_disk) <- value_cols

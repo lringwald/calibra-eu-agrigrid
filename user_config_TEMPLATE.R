@@ -35,7 +35,7 @@ EXPORT_CROPLAND_100M_PER_CROP    <- FALSE         # Opt-in: per-country 100 m cr
 PASTURE_RESULT_TAG          <- "pasture_v1"
 PASTURE_RUN_YEARS           <- "2018"
 PASTURE_COUNTRIES           <- NULL
-lum_grass_map               <- 15:25
+lum_grass_map               <- c(15:26, 4012L, 4013L)
 LIVESTOCK_ACCOUNTING_SOURCE <- "faostat"    # FAOSTAT national accounts (QCL, GLE, EMN, EK)
 FAOSTAT_EMISSION_SOURCE     <- "FAO TIER 1" # "FAO TIER 1" (complete) or "UNFCCC" (where available)
 USE_EUROSTAT_PRIORS         <- TRUE         # Eurostat NUTS2 species shares (ef_lsk_*) & milk yield (agr_r_milkpr)

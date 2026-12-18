@@ -3,41 +3,60 @@
 ##### with transparent fallback to legacy CELLCODE_SimU_mapping.csv + SimU_CR_LU_map.rds in isolated fixtures.
 
 out_base_15 <- file.path(get_output_dir(), RESULT_TAG)
-agg_res <- if (exists("agg_res", inherits = TRUE) && is.list(agg_res) && identical(agg_res$run_id, RESULT_TAG)) {
-  agg_res
-} else {
-  agg_path <- file.path(out_base_15, "aggregated", sprintf("%s_cropland_aggregated.rds", RESULT_TAG))
+agg_dir_15  <- file.path(out_base_15, "aggregated")
+use_unified_xwalk <- exists("master_xwalk_globiom_pq_path", inherits = TRUE) &&
+                     nzchar(master_xwalk_globiom_pq_path) &&
+                     file.exists(master_xwalk_globiom_pq_path) &&
+                     !(exists("PREFER_LEGACY_SIMU_XWALK", inherits = TRUE) && isTRUE(PREFER_LEGACY_SIMU_XWALK))
+
+has_mem_alloc <- exists("agg_res", inherits = TRUE) && is.list(agg_res) &&
+                 identical(agg_res$run_id, RESULT_TAG) && !is.null(agg_res$final_alloc)
+agg_path <- file.path(agg_dir_15, sprintf("%s_cropland_aggregated.rds", RESULT_TAG))
+if (!has_mem_alloc && !isTRUE(use_unified_xwalk)) {
   if (file.exists(agg_path)) {
-    readRDS(agg_path)
+    agg_res <- readRDS(agg_path)
   } else {
-    agg_dir_15 <- file.path(out_base_15, "aggregated")
-    list(
+    agg_res <- list(
       run_id       = RESULT_TAG,
       final_alloc  = arrow::read_parquet(file.path(agg_dir_15, sprintf("%s_cropland_alloc.parquet", RESULT_TAG))),
       crop_summary = arrow::read_parquet(file.path(agg_dir_15, sprintf("%s_cropland_crop_summary.parquet", RESULT_TAG)))
     )
   }
+  has_mem_alloc <- TRUE
 }
-if (!identical(agg_res$run_id, RESULT_TAG)) stop("[15_aggregate_simu_lu] Run ID mismatch in agg_res.")
 
 country_lookup   <- load_lookup_csv(country_lookup_csv, req_cols = c("nuts0_id", "globiom_region", "in_eu28_lum"), key_cols = "nuts0_id")
 lum_crop_classes <- load_lookup_csv(lum_crop_classes_csv, req_cols = c("lum_class", "mgmt_class", "globiom_tech"), key_cols = "mgmt_class")
 
-alloc_dt <- data.table::as.data.table(agg_res$final_alloc)[, grid_id := as.character(grid_id)]
-attr_vars <- intersect(c("yield_t_ha", extra_vars), names(alloc_dt))
+if (has_mem_alloc) {
+  if (!identical(agg_res$run_id, RESULT_TAG)) stop("[15_aggregate_simu_lu] Run ID mismatch in agg_res.")
+  alloc_dt   <- data.table::as.data.table(agg_res$final_alloc)[, grid_id := as.character(grid_id)]
+  alloc_cols <- names(alloc_dt)
+  yrs_str_15 <- paste(sort(unique(as.character(agg_res$crop_summary$year))), collapse = ",")
+  split_ids  <- if ("nuts0_id" %in% alloc_cols) sort(unique(as.character(alloc_dt$nuts0_id))) else NA_character_
+} else {
+  crop_sum_pq <- file.path(agg_dir_15, sprintf("%s_cropland_crop_summary.parquet", RESULT_TAG))
+  alloc_pq    <- file.path(agg_dir_15, sprintf("%s_cropland_alloc.parquet", RESULT_TAG))
+  crop_summary_15 <- data.table::as.data.table(arrow::read_parquet(crop_sum_pq))
+  agg_res    <- list(run_id = RESULT_TAG, crop_summary = crop_summary_15)
+  alloc_ds   <- arrow::open_dataset(alloc_pq)
+  alloc_cols <- names(alloc_ds)
+  yrs_str_15 <- paste(sort(unique(as.character(crop_summary_15$year))), collapse = ",")
+  split_ids  <- sort(unique(as.character(crop_summary_15$nuts0_id)))
+}
+
+attr_vars <- intersect(c("yield_t_ha", extra_vars), alloc_cols)
 attr_w    <- paste0("w.", attr_vars)
 ghg_ext_vars <- intersect(
   c("n_synth_applied_kg", "co2_soc_t", "n2o_synth_fert_direct_t",
     "n2o_synth_fert_indirect_t", "n2o_synth_fert_total_t",
     "ghg_cropland_ex_soc_co2e_t", "ghg_cropland_co2e_t"),
-  names(alloc_dt)
+  alloc_cols
 )
-res_ids   <- unique(alloc_dt$grid_id)
-
-use_unified_xwalk <- exists("master_xwalk_globiom_pq_path", inherits = TRUE) &&
-                     nzchar(master_xwalk_globiom_pq_path) &&
-                     file.exists(master_xwalk_globiom_pq_path) &&
-                     !(exists("PREFER_LEGACY_SIMU_XWALK", inherits = TRUE) && isTRUE(PREFER_LEGACY_SIMU_XWALK))
+need_alloc_cols <- intersect(
+  unique(c("grid_id", "nuts0_id", "year", "crop_code", "mgmt_class", "area_km2", attr_vars, ghg_ext_vars)),
+  alloc_cols
+)
 
 eu28_globiom_regions <- as.character(country_lookup[in_eu28_lum == TRUE]$globiom_region)
 tech_map <- dplyr::as_tibble(lum_crop_classes[, .(mgmt_class, ALLTECH = globiom_tech)])
@@ -45,37 +64,93 @@ tech_map <- dplyr::as_tibble(lum_crop_classes[, .(mgmt_class, ALLTECH = globiom_
 if (isTRUE(use_unified_xwalk)) {
   check_file_hydrated(master_xwalk_globiom_pq_path, check_magic = TRUE)
   xw_ds <- arrow::open_dataset(master_xwalk_globiom_pq_path)
-  xw_ds <- dplyr::select(xw_ds, grid_id, nuts0_id, globiom_simu_id, area_share_of_1km_cell, globiom_country, globiom_luid, globiom_altitude, globiom_slope, globiom_soil, terra_globiom)
-  if ("nuts0_id" %in% names(alloc_dt)) {
-    res_nuts0 <- unique(as.character(alloc_dt$nuts0_id))
-    xw_ds <- dplyr::filter(xw_ds, nuts0_id %in% res_nuts0)
-  }
-  xwalk <- data.table::as.data.table(dplyr::collect(xw_ds))[grid_id %in% res_ids]
-  if ("nuts0_id" %in% names(xwalk)) xwalk[, nuts0_id := NULL]
 
-  ## Keep raw geometric area_share_of_1km_cell (no reallocation across terra_globiom boundaries)
-  xw_joined <- merge(
-    alloc_dt,
-    xwalk,
-    by = "grid_id",
-    all.x = FALSE,
-    allow.cartesian = TRUE
-  )
-  xw_joined[, area_km2 := area_km2 * area_share_of_1km_cell]
-  for (v in attr_vars) {
-    val_vec <- as.numeric(xw_joined[[v]])
-    xw_joined[, (paste0("w.", v)) := ifelse(is.na(val_vec), 0, area_km2)]
-    xw_joined[, (v) := ifelse(is.na(val_vec), 0, val_vec * area_km2)]
+  ## Stream cropland_alloc & unified GLOBIOM xwalk country-by-country to keep peak RAM O(1 country)
+  tech_lkp <- stats::setNames(as.character(tech_map$ALLTECH), as.character(tech_map$mgmt_class))
+  simu_sum_cols <- c(attr_vars, attr_w)
+
+  total_alloc_km2  <- 0
+  mapped_alloc_km2 <- 0
+  xw_alloc_km2     <- 0
+  mapped_ghg       <- 0
+  simu0_km2        <- 0
+  simu_chunks      <- vector("list", length(split_ids))
+  luid_chunks      <- vector("list", length(split_ids))
+
+  for (idx_c in seq_along(split_ids)) {
+    c_id <- split_ids[idx_c]
+    a_c <- if (has_mem_alloc) {
+      if (is.na(c_id)) alloc_dt else alloc_dt[nuts0_id == c_id]
+    } else {
+      data.table::as.data.table(dplyr::collect(dplyr::select(
+        dplyr::filter(alloc_ds, nuts0_id == c_id),
+        dplyr::all_of(need_alloc_cols)
+      )))[, grid_id := as.character(grid_id)]
+    }
+    if (nrow(a_c) == 0L) next
+    ids_c <- unique(a_c$grid_id)
+
+    xw_q <- dplyr::select(
+      xw_ds,
+      grid_id, nuts0_id, globiom_simu_id, area_share_of_1km_cell,
+      globiom_country, globiom_luid, globiom_altitude, globiom_slope, globiom_soil, terra_globiom
+    )
+    if (!is.na(c_id)) xw_q <- dplyr::filter(xw_q, nuts0_id == c_id)
+    xw_c_tbl <- data.table::as.data.table(dplyr::collect(xw_q))[grid_id %in% ids_c]
+    if ("nuts0_id" %in% names(xw_c_tbl)) xw_c_tbl[, nuts0_id := NULL]
+    mapped_ids_c <- unique(xw_c_tbl$grid_id)
+
+    total_alloc_km2  <- total_alloc_km2 + sum(a_c$area_km2, na.rm = TRUE)
+    mapped_alloc_km2 <- mapped_alloc_km2 + sum(a_c[grid_id %in% mapped_ids_c]$area_km2, na.rm = TRUE)
+    if ("ghg_cropland_co2e_t" %in% ghg_ext_vars) {
+      mapped_ghg <- mapped_ghg + sum(a_c[grid_id %in% mapped_ids_c]$ghg_cropland_co2e_t, na.rm = TRUE)
+    }
+
+    xw_c <- merge(a_c, xw_c_tbl, by = "grid_id", all.x = FALSE, allow.cartesian = TRUE)
+    rm(a_c, xw_c_tbl)
+    xw_c[, area_km2 := area_km2 * area_share_of_1km_cell]
+    for (v in attr_vars) {
+      val_vec <- as.numeric(xw_c[[v]])
+      xw_c[, (paste0("w.", v)) := ifelse(is.na(val_vec), 0, area_km2)]
+      xw_c[, (v) := ifelse(is.na(val_vec), 0, val_vec * area_km2)]
+    }
+    for (gv in ghg_ext_vars) {
+      xw_c[, (gv) := as.numeric(get(gv)) * area_share_of_1km_cell]
+    }
+    xw_alloc_km2 <- xw_alloc_km2 + sum(xw_c$area_km2, na.rm = TRUE)
+    simu0_km2    <- simu0_km2 + sum(xw_c[terra_globiom == FALSE]$area_km2, na.rm = TRUE)
+
+    simu_chunks[[idx_c]] <- xw_c[
+      !is.na(globiom_simu_id),
+      c(.(area_km2 = sum(area_km2)),
+        lapply(.SD[, ..simu_sum_cols], sum),
+        if (length(ghg_ext_vars) > 0L) lapply(.SD[, ..ghg_ext_vars], function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)) else list()),
+      by = .(simu_id = as.character(globiom_simu_id), mgmt_class, crop_code, year)
+    ]
+
+    xw_c[, ALLTECH := unname(tech_lkp[as.character(mgmt_class)])]
+    luid_keep <- xw_c$terra_globiom == TRUE & !is.na(xw_c$globiom_luid) &
+      !is.na(xw_c$globiom_country) & (xw_c$globiom_country %in% eu28_globiom_regions)
+    if (anyNA(xw_c$ALLTECH[luid_keep])) {
+      bad_mc <- unique(xw_c$mgmt_class[luid_keep & is.na(xw_c$ALLTECH)])
+      stop(sprintf("[15_aggregate_simu_lu] Unmapped mgmt_class in globiom_tech: %s", paste(bad_mc, collapse = ", ")))
+    }
+    luid_chunks[[idx_c]] <- xw_c[
+      luid_keep,
+      c(.(area_km2 = sum(area_km2)), lapply(.SD, sum)),
+      by = .(ANYREGION = as.character(globiom_country), AllColRow = as.character(globiom_luid),
+             AltiClass = as.character(globiom_altitude), SlpClass = as.character(globiom_slope),
+             SoilClass = as.character(globiom_soil), crop_code, ALLTECH),
+      .SDcols = c(attr_vars, attr_w)
+    ]
+    rm(xw_c, luid_keep)
+    gc(verbose = FALSE)
   }
-  for (gv in ghg_ext_vars) {
-    xw_joined[, (gv) := as.numeric(get(gv)) * area_share_of_1km_cell]
-  }
+  if (exists("alloc_dt", inherits = FALSE)) rm(alloc_dt)
+  if (exists("agg_res", inherits = FALSE) && is.list(agg_res)) agg_res$final_alloc <- NULL
+  gc(verbose = FALSE)
 
   ## Conservation check across mapped GLOBIOM xwalk cells + explicit accounting of coastal/island exclusions
-  total_alloc_km2  <- sum(alloc_dt$area_km2, na.rm = TRUE)
-  mapped_ids       <- unique(xwalk$grid_id)
-  mapped_alloc_km2 <- sum(alloc_dt[grid_id %in% mapped_ids]$area_km2, na.rm = TRUE)
-  xw_alloc_km2     <- sum(xw_joined$area_km2, na.rm = TRUE)
   if (mapped_alloc_km2 > 0 && abs(xw_alloc_km2 - mapped_alloc_km2) > 1e-5 * mapped_alloc_km2) {
     stop(sprintf("[15_aggregate_simu_lu] Area conservation failed on unified GLOBIOM xwalk: xwalk=%.6f km2 vs mapped=%.6f km2",
                  xw_alloc_km2, mapped_alloc_km2))
@@ -92,7 +167,7 @@ if (isTRUE(use_unified_xwalk)) {
     if (exists("manifest_fallbacks", inherits = TRUE)) {
       manifest_fallbacks[[length(manifest_fallbacks) + 1L]] <- new_fallback_entry(
         stage = "15_aggregate_simu_lu", nuts0_id = "EU",
-        year = paste(sort(unique(as.character(alloc_dt$year))), collapse = ","),
+        year = yrs_str_15,
         kind = "globiom_xwalk_unmapped_cells",
         requested = "all EU 1 km cropland cells in GLOBIOM 5-arcmin xwalk",
         used = sprintf("mapped cells only (%.2f%% excluded outside 5-arcmin mask)", 100 * unmapped_share),
@@ -102,48 +177,37 @@ if (isTRUE(use_unified_xwalk)) {
     }
   }
 
-  simu_sum_cols <- c(attr_vars, attr_w)
-  simu_joined <- xw_joined[
-    !is.na(globiom_simu_id),
+  simu_joined <- data.table::rbindlist(simu_chunks, use.names = TRUE, fill = TRUE)[
+    ,
     c(.(area_km2 = sum(area_km2)),
       lapply(.SD[, ..simu_sum_cols], sum),
       if (length(ghg_ext_vars) > 0L) lapply(.SD[, ..ghg_ext_vars], function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)) else list()),
-    by = .(simu_id = as.character(globiom_simu_id), mgmt_class, crop_code, year)
+    by = .(simu_id, mgmt_class, crop_code, year)
   ]
+  rm(simu_chunks)
   if (mapped_alloc_km2 > 0 && abs(sum(simu_joined$area_km2, na.rm = TRUE) - xw_alloc_km2) > 1e-5 * max(1, xw_alloc_km2)) {
     stop("[15_aggregate_simu_lu] Area dropped due to NA globiom_simu_id in unified GLOBIOM xwalk.")
   }
   if ("ghg_cropland_co2e_t" %in% ghg_ext_vars) {
-    mapped_ghg <- sum(alloc_dt[grid_id %in% mapped_ids]$ghg_cropland_co2e_t, na.rm = TRUE)
-    simu_ghg   <- sum(simu_joined$ghg_cropland_co2e_t, na.rm = TRUE)
+    simu_ghg <- sum(simu_joined$ghg_cropland_co2e_t, na.rm = TRUE)
     if (abs(simu_ghg - mapped_ghg) > 1e-5 * max(1, abs(mapped_ghg))) {
       stop(sprintf("[15_aggregate_simu_lu] Extensive GHG conservation failed on unified xwalk: simu=%.6f vs mapped=%.6f",
                    simu_ghg, mapped_ghg))
     }
   }
-  simu0_km2 <- sum(xw_joined[terra_globiom == FALSE]$area_km2, na.rm = TRUE)
   if (mapped_alloc_km2 > 0 && simu0_km2 > 0) {
     message(sprintf("  [15_aggregate_simu_lu] Preserved %.4f km2 (%.3f%% of mapped) on terra_globiom == FALSE (SimUID == 0)",
                     simu0_km2, 100 * simu0_km2 / mapped_alloc_km2))
   }
 
-  luid_raw <- xw_joined[
-    terra_globiom == TRUE & !is.na(globiom_luid) & !is.na(globiom_country) & globiom_country %in% eu28_globiom_regions
-  ]
-  luid_raw <- merge(luid_raw, data.table::as.data.table(tech_map), by = "mgmt_class", all.x = TRUE)
-  if (anyNA(luid_raw$ALLTECH)) {
-    bad_mc <- unique(luid_raw$mgmt_class[is.na(luid_raw$ALLTECH)])
-    stop(sprintf("[15_aggregate_simu_lu] Unmapped mgmt_class in globiom_tech: %s", paste(bad_mc, collapse = ", ")))
-  }
-
-  luid_res <- luid_raw[
+  luid_res <- data.table::rbindlist(luid_chunks, use.names = TRUE, fill = TRUE)[
     ,
     c(.(area_km2 = sum(area_km2)), lapply(.SD, sum)),
-    by = .(ANYREGION = as.character(globiom_country), AllColRow = as.character(globiom_luid),
-           AltiClass = as.character(globiom_altitude), SlpClass = as.character(globiom_slope),
-           SoilClass = as.character(globiom_soil), crop_code, ALLTECH),
+    by = .(ANYREGION, AllColRow, AltiClass, SlpClass, SoilClass, crop_code, ALLTECH),
     .SDcols = c(attr_vars, attr_w)
   ] %>% dplyr::as_tibble()
+  rm(luid_chunks)
+  gc(verbose = FALSE)
 } else {
   message("  [15_aggregate_simu_lu] Unified GLOBIOM xwalk unavailable; using legacy CELLCODE_SimU_mapping.csv + SimU_CR_LU_map.rds.")
   if (exists("manifest_fallbacks", inherits = TRUE)) {

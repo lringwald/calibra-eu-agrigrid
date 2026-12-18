@@ -204,23 +204,25 @@ if (maps_ok) {
   grid_m <- km_res * 1000
   half_m <- grid_m / 2
   map_dt <- map_cell[, .(
-    area_ha          = sum(area_ha),
-    forage_dm_t      = sum(forage_dm_t),
-    lsu_total        = sum(lsu_total),
-    milk_t           = sum(milk_t),
-    meat_t           = sum(meat_t),
-    co2_soc_t        = sum(co2_soc_t),
-    ghg_total_co2e_t = sum(ghg_total_co2e_t)
+    area_ha               = sum(area_ha),
+    arable_fodder_area_ha = if ("arable_fodder_area_ha" %in% names(map_cell)) sum(arable_fodder_area_ha) else 0,
+    forage_dm_t           = sum(forage_dm_t),
+    lsu_total             = sum(lsu_total),
+    milk_t                = sum(milk_t),
+    meat_t                = sum(meat_t),
+    co2_soc_t             = sum(co2_soc_t),
+    ghg_total_co2e_t      = sum(ghg_total_co2e_t)
   ), by = .(
     x = floor(x_laea_m / grid_m) * grid_m + half_m,
     y = floor(y_laea_m / grid_m) * grid_m + half_m
   )]
+  map_dt[, tot_forage_ha := area_ha + arable_fodder_area_ha]
   map_dt[, `:=`(
     pasture_pct = pmin(100, area_ha / cell_area_km2),
-    yldf_ha     = forage_dm_t / area_ha,
-    lsu_ha      = lsu_total / area_ha,
-    ghg_co2e_ha = ghg_total_co2e_t / area_ha,
-    soc_co2_ha  = co2_soc_t / area_ha,
+    yldf_ha     = fifelse(tot_forage_ha > 0, forage_dm_t / tot_forage_ha, NA_real_),
+    lsu_ha      = fifelse(tot_forage_ha > 0, lsu_total / tot_forage_ha, NA_real_),
+    ghg_co2e_ha = fifelse(tot_forage_ha > 0, ghg_total_co2e_t / tot_forage_ha, NA_real_),
+    soc_co2_ha  = fifelse(area_ha > 0, co2_soc_t / area_ha, NA_real_),
     milk_km2    = milk_t / cell_area_km2,
     meat_km2    = meat_t / cell_area_km2
   )]
@@ -249,7 +251,7 @@ if (maps_ok) {
 
   p1 <- ov_panel(pasture_pct,
                  scale_fill_distiller(palette = "YlGn", direction = 1, limits = c(0, 100), name = "% of cell"),
-                 "Pasture & grassland share (LUM 15-25)")
+                 sprintf("Pasture & grassland share (LUM %s)", fmt_lum_set(lum_grass_map)))
   p2 <- ov_panel(pmin(yldf_ha, cap99(map_dt$yldf_ha)),
                  scale_fill_viridis_c(option = "viridis", name = "t DM/ha"),
                  "EPIC forage yield (yldf_t_dm_ha)")
@@ -296,7 +298,7 @@ coef_plot_src <- file.path(out_base_p16, "plot", "grazing_feed_coef_and_mfa.png"
 if (file.exists(coef_plot_src)) {
   copy_file_atomic(coef_plot_src, file.path(fig_dir, "03_grazing_feed_coefficient_comparison.png"))
 } else {
-  lum_rng_p16 <- if (exists("lum_grass_map", inherits = TRUE) && length(lum_grass_map) > 0L) paste(range(lum_grass_map), collapse = "-") else "15-25"
+  lum_rng_p16 <- if (exists("lum_grass_map", inherits = TRUE) && length(lum_grass_map) > 0L) fmt_lum_set(lum_grass_map) else "15-25"
   lbl_tot_p16 <- sprintf("Total gamma_c (LUM %s / LSU)", lum_rng_p16)
   coef_df <- country_all %>%
     select(
@@ -466,7 +468,7 @@ L <- c(
   sprintf("## 1. Summary%s", if (multi_yr_p) sprintf(" (Latest Year: %s)", latest_year) else ""),
   "",
   sprintf("* **Total pasture area (LUM %s):** %s Mha producing %s Mt DM of EPIC forage biomass.",
-          paste(range(lum_grass_map), collapse = "-"), fmt(eu_totals$pasture_mha, 2), fmt(eu_totals$forage_mt, 2)),
+          fmt_lum_set(lum_grass_map), fmt(eu_totals$pasture_mha, 2), fmt(eu_totals$forage_mt, 2)),
   sprintf("* **Livestock & production reconciled 100%% to FAOSTAT:** %s M LSU, %s Mt raw milk, %s kt carcass meat.",
           fmt(eu_totals$lsu_m, 2), fmt(eu_totals$milk_mt, 2), fmt(eu_totals$meat_kt, 0)),
   sprintf("* **Full GHG budget (%s):** %s Mt CO2e/yr net (%s Mt CO2e livestock; %s Mt CO2e pasture soils).",
@@ -484,7 +486,7 @@ L <- c(
       "to `FAOSTAT_EK` LSU, clamped to `[0.25, 4.0] x gamma_c` (regions with `< 0.01%` forage share or ",
       "absent from FSS fall back to national `gamma_c`), and renormalized to preserve exact national ",
       "FAOSTAT LSU totals (audit table: `nuts2_gamma_summary.csv`). This remains a **spatial ",
-      "carrying-capacity proxy** restricted strictly to permanent managed grassland (`LUM 15-25`) rather than ",
+      "carrying-capacity proxy** restricted to grassland classes (`LUM ", fmt_lum_set(lum_grass_map), "`) rather than ",
       "a full physiological feed balance — arable-ley/silage-dominated systems with tiny permanent-pasture ",
       "footprints (notably Finland) therefore exhibit very low `gamma` and elevated per-ha stocking rates ",
       "(Part B remains shelved in `docs/future_dev_subnational_feed_balance.md`)."
@@ -493,17 +495,71 @@ L <- c(
     paste0(
       "> **Methodological note (`gamma_c` spatial proxy):** `grazing_feed_coef_t_dm_lsu` ",
       "(`gamma_c = sum(forage_dm_t) / LSU_c`) acts strictly as a **national spatial carrying-capacity proxy** ",
-      "estimating how many ruminant LSU a permanent grassland pixel (`LUM 15-25`) can sustain proportionally to EPIC ",
-      "pasture forage (`lsu_total = forage_dm_t / gamma_c`), **not** a comprehensive physiological ",
-      "feed-requirement parameter. Non-pasture feed (maize silage, arable temporary leys/green fodder, concentrates, and ",
-      "imported feed) is implicitly absorbed nationally rather than balanced regionally — arable-ley systems with tiny ",
-      "permanent-pasture footprints (notably Finland) therefore exhibit very low `gamma_c` and elevated per-ha stocking rates ",
-      "(Part A optional `GAMMA_LEVEL = \"nuts2\"` and shelved Part B are documented in ",
-      "`docs/future_dev_subnational_feed_balance.md`)."
+      "estimating how many ruminant LSU a forage pixel (`LUM ", fmt_lum_set(lum_grass_map), "`) can sustain proportionally to forage DM ",
+      "(`lsu_total = forage_dm_t / gamma_c`), **not** a comprehensive physiological ",
+      "feed-requirement parameter. ",
+      if (isTRUE(exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FODDER))) {
+        paste0(
+          "In this run (`INCLUDE_ARABLE_FODDER = TRUE`), arable green fodder (`LUM 99`, constrained by Eurostat `apro_cpsh1` `G0000` ",
+          "and `MF1221` DM) is explicitly represented spatially alongside permanent/heterogeneous grassland (`arable_fodder_area_ha` ",
+          "exported separately from LUM grassland `area_ha`), while concentrates and imported feed remain absorbed nationally via `gamma_c`."
+        )
+      } else {
+        paste0(
+          "Non-pasture feed (maize silage, arable temporary leys/green fodder, concentrates, and ",
+          "imported feed) is implicitly absorbed nationally rather than balanced regionally — arable-ley systems with tiny ",
+          "permanent-pasture footprints (notably Finland) therefore exhibit very low `gamma_c` and elevated per-ha stocking rates ",
+          "(Part A optional `GAMMA_LEVEL = \"nuts2\"` and shelved Part B are documented in ",
+          "`docs/future_dev_subnational_feed_balance.md`)."
+        )
+      }
     )
   },
   "",
   md_table(ctry_md, align = c("l", "l", rep("r", ncol(ctry_md) - 2))),
+  "",
+  "### 2.1 Grassland LUM Class & EPIC Parameter Mapping Breakdown",
+  "",
+  {
+    lum_pq_p16 <- file.path(out_base_p16, "aggregated", sprintf("%s_pasture_lum_all.parquet", PASTURE_RESULT_TAG))
+    lum_dt_p16 <- if (!is.null(agg$lum_all)) {
+      data.table::as.data.table(agg$lum_all)
+    } else if (file.exists(lum_pq_p16)) {
+      data.table::as.data.table(arrow::read_parquet(lum_pq_p16))
+    } else NULL
+    if (!is.null(lum_dt_p16) && nrow(lum_dt_p16) > 0L) {
+      leg_p16 <- load_lookup_csv(lum_grass_classes_csv, req_cols = c("lum_class", "system_label", "grazing_mode", "allow_synth_nfert"), key_cols = "lum_class")
+      lum_yr_p16 <- lum_dt_p16[as.character(year) == latest_year, .(
+        area_ha     = sum(area_ha, na.rm = TRUE),
+        forage_dm_t = sum(forage_dm_t, na.rm = TRUE)
+      ), by = lum_class][order(lum_class)]
+      lum_yr_p16 <- merge(lum_yr_p16, leg_p16[, .(lum_class = as.integer(lum_class), system_label, grazing_mode, allow_synth_nfert)], by = "lum_class", all.x = TRUE)
+      tot_a_l16  <- sum(lum_yr_p16$area_ha, na.rm = TRUE)
+      tot_dm_l16 <- sum(lum_yr_p16$forage_dm_t, na.rm = TRUE)
+      lum_yr_p16[, epic_map := data.table::fifelse(
+        lum_class == 4012L, "Proxy: EPIC LUM 17 (Tier 3 Mod)",
+        data.table::fifelse(
+          lum_class == 4013L, "Proxy: EPIC LUM 18 (Tier 4 Ext, N=0)",
+          data.table::fifelse(lum_class == 99L, "Cropland OthAgr + Mown + MF1221", "Native EPIC")
+        )
+      )]
+      lum_md_tbl <- lum_yr_p16 %>% transmute(
+        LUM              = lum_class,
+        System           = system_label,
+        `Grazing Mode`   = grazing_mode,
+        `Synth N`        = ifelse(isTRUE(allow_synth_nfert) | allow_synth_nfert == TRUE, "Yes", "No"),
+        `EPIC Mapping`   = epic_map,
+        `Area (ha)`      = fmt(area_ha, 0),
+        `Area (%)`       = fmt(100 * area_ha / max(tot_a_l16, 1e-9), 2),
+        `Forage (kt DM)` = fmt(forage_dm_t / 1e3, 1),
+        `DM (%)`         = fmt(100 * forage_dm_t / max(tot_dm_l16, 1e-9), 2),
+        `Mean YLDF`      = fmt(forage_dm_t / pmax(area_ha, 1e-9), 2)
+      )
+      md_table(lum_md_tbl, align = c("r", "l", "l", "c", "l", rep("r", 5)))
+    } else {
+      "*LUM-class breakdown table unavailable (`pasture_lum_all.parquet` not found).*"
+    }
+  },
   "",
   "![Grazing feed coefficient vs MF1222](fig/03_grazing_feed_coefficient_comparison.png)",
   "",
@@ -552,8 +608,10 @@ L <- c(
   "### 5.3 Resolved Configuration, Solver & Software Stack",
   "",
   sprintf("* **Suite ID:** `%s` | **Variant ID:** `%s` | **Results registry:** `pasture_results_registry.csv` (%d keys)", PASTURE_RESULT_TAG, variant_id_rep_p, nrow(reg_p)),
-  sprintf("* `INPUT_DIR = \"%s\"`, `LIVESTOCK_ACCOUNTING_SOURCE = \"%s\"`, `FAOSTAT_EMISSION_SOURCE = \"%s\"`, `USE_EUROSTAT_PRIORS = %s`, `GAMMA_LEVEL = \"%s\"`, `GWP_VERSION = \"%s\"`, `lum_grass_map = %s`",
-          INPUT_DIR, LIVESTOCK_ACCOUNTING_SOURCE, FAOSTAT_EMISSION_SOURCE, USE_EUROSTAT_PRIORS, gamma_level_rep, GWP_VERSION, paste(range(lum_grass_map), collapse = ":")),
+  sprintf("* `INPUT_DIR = \"%s\"`, `LIVESTOCK_ACCOUNTING_SOURCE = \"%s\"`, `FAOSTAT_EMISSION_SOURCE = \"%s\"`, `USE_EUROSTAT_PRIORS = %s`, `GAMMA_LEVEL = \"%s\"`, `INCLUDE_ARABLE_FODDER = %s`, `GWP_VERSION = \"%s\"`, `lum_grass_map = %s`",
+          INPUT_DIR, LIVESTOCK_ACCOUNTING_SOURCE, FAOSTAT_EMISSION_SOURCE, USE_EUROSTAT_PRIORS, gamma_level_rep,
+          isTRUE(exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FODDER)),
+          GWP_VERSION, fmt_lum_set(lum_grass_map)),
   {
     soft_p <- ext_soft_versions()
     sprintf("* `%s`, `terra %s`, `sf %s`, `data.table %s`, `eurostat %s`, `arrow %s`, `GDAL %s`, `PROJ %s`, `GEOS %s`",

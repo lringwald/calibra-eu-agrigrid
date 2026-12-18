@@ -35,12 +35,53 @@ if (nrow(country_grid) == 0L) {
 
 ## Load canonical Apache Parquet tables
 EPIC_grass_params <- standardize_spatial_keys(arrow::read_parquet(epic_grass_pq_path))
+## Derive EPIC parameters for heterogeneous grassland classes 4012 (C1 -> Tier 3 Mod LUM 17)
+## and 4013 (C2 -> Tier 4 Ext LUM 18) if not already present in EPIC_grass_params
+if (!any(EPIC_grass_params$lum_class == 4012L) && any(EPIC_grass_params$lum_class == 17L)) {
+  ep_4012 <- data.table::copy(EPIC_grass_params[lum_class == 17L])
+  ep_4012[, `:=`(lum_class = 4012L, grazing_mode = "direct_pasture")]
+  EPIC_grass_params <- data.table::rbindlist(list(EPIC_grass_params, ep_4012), use.names = TRUE)
+  manifest_fallbacks[[length(manifest_fallbacks) + 1L]] <- new_fallback_entry(
+    stage = "p03_load_shared", nuts0_id = "EU", year = paste(PASTURE_RUN_YEARS, collapse = ","),
+    kind = "epic_grass_proxy_mapping",
+    requested = "Native EPIC parameters for LUM 4012 (C1 Intensive heterogeneous grassland)",
+    used = "EPIC Tier 3 Moderate (LUM 17, grazing_mode=direct_pasture, allow_synth_nfert=TRUE)",
+    affected_share = NA_real_,
+    reason = sprintf("Derived %s SimU rows from EPIC LUM 17 (median YLDF=%.2f t DM/ha)",
+                     format(nrow(ep_4012), big.mark = ","), stats::median(ep_4012$yldf_t_dm_ha, na.rm = TRUE))
+  )
+  message(sprintf("  [p03] Derived LUM 4012 (C1 het. int.) from EPIC LUM 17 (%s SimUs, median YLDF=%.2f t DM/ha).",
+                  format(nrow(ep_4012), big.mark = ","), stats::median(ep_4012$yldf_t_dm_ha, na.rm = TRUE)))
+  rm(ep_4012)
+}
+if (!any(EPIC_grass_params$lum_class == 4013L) && any(EPIC_grass_params$lum_class == 18L)) {
+  ep_4013 <- data.table::copy(EPIC_grass_params[lum_class == 18L])
+  ep_4013[, `:=`(lum_class = 4013L, grazing_mode = "direct_pasture", nfert_synth_est_kg_ha = 0)]
+  EPIC_grass_params <- data.table::rbindlist(list(EPIC_grass_params, ep_4013), use.names = TRUE)
+  manifest_fallbacks[[length(manifest_fallbacks) + 1L]] <- new_fallback_entry(
+    stage = "p03_load_shared", nuts0_id = "EU", year = paste(PASTURE_RUN_YEARS, collapse = ","),
+    kind = "epic_grass_proxy_mapping",
+    requested = "Native EPIC parameters for LUM 4013 (C2 Extensive heterogeneous grassland)",
+    used = "EPIC Tier 4 Extensive (LUM 18, grazing_mode=direct_pasture, nfert_synth_est_kg_ha=0)",
+    affected_share = NA_real_,
+    reason = sprintf("Derived %s SimU rows from EPIC LUM 18 (median YLDF=%.2f t DM/ha, zero synth N)",
+                     format(nrow(ep_4013), big.mark = ","), stats::median(ep_4013$yldf_t_dm_ha, na.rm = TRUE))
+  )
+  message(sprintf("  [p03] Derived LUM 4013 (C2 het. ext.) from EPIC LUM 18 (%s SimUs, median YLDF=%.2f t DM/ha, synth N=0).",
+                  format(nrow(ep_4013), big.mark = ","), stats::median(ep_4013$yldf_t_dm_ha, na.rm = TRUE)))
+  rm(ep_4013)
+}
 faostat_accounts  <- standardize_spatial_keys(arrow::read_parquet(faostat_accounts_pq_path))
 
 eurostat_priors <- list(
   nuts2_livestock = standardize_spatial_keys(arrow::read_parquet(eurostat_priors_lsk_pq_path)),
   nuts2_milk      = standardize_spatial_keys(arrow::read_parquet(eurostat_priors_milk_pq_path)),
-  nat_mfa         = standardize_spatial_keys(arrow::read_parquet(eurostat_priors_mfa_pq_path))
+  nat_mfa         = standardize_spatial_keys(arrow::read_parquet(eurostat_priors_mfa_pq_path)),
+  nat_fodder      = if (exists("eurostat_priors_fodder_pq_path") && file.exists(eurostat_priors_fodder_pq_path)) {
+    standardize_spatial_keys(arrow::read_parquet(eurostat_priors_fodder_pq_path))
+  } else {
+    data.table::data.table()
+  }
 )
 pasture_constants <- load_pasture_constants(pasture_constants_csv)
 lum_grass_legend  <- load_lookup_csv(lum_grass_classes_csv, req_cols = c("lum_class", "grazing_mode", "allow_synth_nfert"), key_cols = "lum_class")

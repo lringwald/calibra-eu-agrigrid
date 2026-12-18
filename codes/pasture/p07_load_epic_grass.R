@@ -87,12 +87,44 @@ message(sprintf("  [p07] Forage DM = %.0f t (mean %.2f t DM/ha; EPIC imputed %.2
                 sum(temp_pasture$forage_dm_t) / sum(temp_pasture$area_ha),
                 100 * imp_share))
 
+tot_a_p07  <- sum(temp_pasture$area_ha)
+tot_dm_p07 <- sum(temp_pasture$forage_dm_t)
+a_26   <- sum(temp_pasture[lum_class == 26L]$area_ha)
+dm_26  <- sum(temp_pasture[lum_class == 26L]$forage_dm_t)
+a_4012 <- sum(temp_pasture[lum_class == 4012L]$area_ha)
+dm_4012 <- sum(temp_pasture[lum_class == 4012L]$forage_dm_t)
+a_4013 <- sum(temp_pasture[lum_class == 4013L]$area_ha)
+dm_4013 <- sum(temp_pasture[lum_class == 4013L]$forage_dm_t)
+if (a_26 + a_4012 + a_4013 > 0) {
+  message(sprintf(
+    "  [p07] Extended grass classes: LUM 26=%.0f ha (%.1f%%) / %.0f t DM | LUM 4012 [proxy LUM 17]=%.0f ha (%.1f%%) / %.0f t DM | LUM 4013 [proxy LUM 18]=%.0f ha (%.1f%%) / %.0f t DM",
+    a_26, 100 * a_26 / max(tot_a_p07, 1e-9), dm_26,
+    a_4012, 100 * a_4012 / max(tot_a_p07, 1e-9), dm_4012,
+    a_4013, 100 * a_4013 / max(tot_a_p07, 1e-9), dm_4013
+  ))
+}
+if (a_4012 + a_4013 > 0) {
+  curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+    stage = "p07_load_epic", nuts0_id = curr_nuts0, year = curr_year,
+    kind = "epic_grass_proxy_mapping",
+    requested = "Native EPIC parameters for LUM 4012 (C1) and 4013 (C2)",
+    used = "4012->LUM 17 (Tier 3 Mod), 4013->LUM 18 (Tier 4 Ext, synth N=0)",
+    affected_share = (a_4012 + a_4013) / max(tot_a_p07, 1e-9),
+    reason = sprintf("4012: %.0f ha / %.0f t DM; 4013: %.0f ha / %.0f t DM (%.2f%% of perm. pasture DM %.0f t)",
+                     a_4012, dm_4012, a_4013, dm_4013,
+                     100 * (dm_4012 + dm_4013) / max(tot_dm_p07, 1e-9), tot_dm_p07)
+  )
+}
+
 ## Optional v1.1 arable-fodder carrying capacity (OthAgr + EPIC mown grass + EW-MFA MF1221 cap)
 if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FODDER)) {
+  env_crop_pq <- Sys.getenv("CROPLAND_ALLOC_PARQUET", "")
   crop_alloc_pq <- if (exists("CROPLAND_ALLOC_PARQUET", inherits = TRUE) &&
                        !is.null(CROPLAND_ALLOC_PARQUET) &&
                        nzchar(CROPLAND_ALLOC_PARQUET)) {
     CROPLAND_ALLOC_PARQUET
+  } else if (nzchar(env_crop_pq)) {
+    env_crop_pq
   } else {
     file.path(get_output_dir(), PASTURE_RESULT_TAG, "aggregated",
               sprintf("%s_cropland_alloc.parquet", PASTURE_RESULT_TAG))
@@ -140,11 +172,13 @@ if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FO
           oth[, c("yldf_cm", "yldf_em") := NULL]
         }
         fod_cell <- oth[, .(
-          raw_area_ha = sum(as.numeric(area_km2) * 100),
+          oth_area_ha = sum(as.numeric(area_km2) * 100),
           raw_dm_t    = sum(as.numeric(area_km2) * 100 * as.numeric(yldf_mown))
         ), by = .(grid_id, x_laea_m, y_laea_m, simu_id, nuts2_id)]
+        fod_cell[, yldf_mown_cell := data.table::fifelse(oth_area_ha > 0, raw_dm_t / oth_area_ha, 0)]
 
-        ## Weight OthAgr cells by Storm CAPRI FARA + ROOF share of residual OthAgr priors
+        ## Weight OthAgr cells by Storm CAPRI FARA + ROOF share of arable residual crops
+        ## (permanent crops CITR/FRUI/OLIV/VINY excluded so arable fodder is not suppressed in Med. countries)
         storm_fod_applied <- FALSE
         mean_w_fod <- 1.0
         storm_prior_path <- if (exists("STORM_PRIOR_FILE", inherits = TRUE) &&
@@ -171,7 +205,7 @@ if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FO
           }
           storm_bands_tbl <- load_lookup_csv(sb_path, req_cols = c("band_index", "capri_band_code"), key_cols = "band_index")
           fod_codes     <- c("FARA", "ROOF")
-          non_fod_codes <- c("CITR", "FRUI", "INDU", "OLIV", "TOBA", "VEGE", "VINY")
+          non_fod_codes <- c("INDU", "TOBA", "VEGE")
           use_bands     <- storm_bands_tbl[capri_band_code %in% c(fod_codes, non_fod_codes)][order(band_index)]
 
           storm_src <- if (exists(".stage_local_lum_cache", mode = "function")) .stage_local_lum_cache(storm_prior_path) else storm_prior_path
@@ -195,7 +229,7 @@ if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FO
 
           w_fod <- data.table::fifelse(oth_p > 0, fod_p / oth_p, NA_real_)
           if (any(is.na(w_fod))) {
-            ctry_w <- wm_safe(w_fod, fod_cell$raw_area_ha)
+            ctry_w <- wm_safe(w_fod, fod_cell$oth_area_ha)
             if (is.na(ctry_w) || !is.finite(ctry_w)) {
               ctry_w <- 1.0
               curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
@@ -204,21 +238,17 @@ if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FO
                 requested = "Storm CAPRI FARA+ROOF share across OthAgr cells",
                 used = "uniform OthAgr weighting (w_fod = 1.0)",
                 affected_share = 1.0,
-                reason = "Country has zero Storm CAPRI OthAgr prior values across OthAgr cells"
+                reason = "Country has zero Storm CAPRI arable residual prior values across OthAgr cells"
               )
             }
             w_fod[is.na(w_fod)] <- ctry_w
           }
-          orig_raw_area <- fod_cell$raw_area_ha
-          mean_w_fod <- wm_safe(w_fod, orig_raw_area)
+          mean_w_fod <- wm_safe(w_fod, fod_cell$oth_area_ha)
           if (is.na(mean_w_fod)) mean_w_fod <- 1.0
-          fod_cell[, `:=`(
-            raw_area_ha = raw_area_ha * w_fod,
-            raw_dm_t    = raw_dm_t * w_fod
-          )]
-          fod_cell <- fod_cell[raw_area_ha > 0 & raw_dm_t > 0]
+          fod_cell[, w_fod := w_fod]
           storm_fod_applied <- TRUE
         } else {
+          fod_cell[, w_fod := 1.0]
           curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
             stage = "p07_arable_fodder", nuts0_id = curr_nuts0, year = curr_year,
             kind = "arable_fodder_storm_prior_missing",
@@ -232,89 +262,194 @@ if (exists("INCLUDE_ARABLE_FODDER", inherits = TRUE) && isTRUE(INCLUDE_ARABLE_FO
         perm_cell <- temp_pasture[, .(perm_ha = sum(area_ha)), by = grid_id]
         fod_cell <- merge(fod_cell, perm_cell, by = "grid_id", all.x = TRUE)
         fod_cell[is.na(perm_ha), perm_ha := 0]
-        fod_cell[, max_rem_ha := pmax(0, 100 - perm_ha)]
-        fod_cell[, cell_cap_f := data.table::fifelse(raw_area_ha > max_rem_ha & raw_area_ha > 0, max_rem_ha / raw_area_ha, 1.0)]
-        fod_cell[, `:=`(
-          raw_area_ha = raw_area_ha * cell_cap_f,
-          raw_dm_t    = raw_dm_t * cell_cap_f
-        )]
-        fod_cell <- fod_cell[raw_area_ha > 0 & raw_dm_t > 0]
+        fod_cell[, cap_ha := pmin(oth_area_ha, pmax(0, 100 - perm_ha))]
+        fod_cell <- fod_cell[cap_ha > 0 & yldf_mown_cell > 0]
 
-        tot_raw_dm <- sum(fod_cell$raw_dm_t)
-        if (nrow(fod_cell) > 0L && tot_raw_dm > 0) {
-          mfa_fod_val <- if (exists("curr_eurostat_mfa", inherits = TRUE) &&
-                             nrow(curr_eurostat_mfa) > 0L &&
-                             "mfa_fodder_crops_dm_t" %in% names(curr_eurostat_mfa)) {
-            as.numeric(curr_eurostat_mfa$mfa_fodder_crops_dm_t[1L])
+        if (nrow(fod_cell) > 0L) {
+          tot_cap_ha <- sum(fod_cell$cap_ha)
+          tot_oth_ha <- sum(fod_cell$oth_area_ha)
+
+          ## National arable fodder area target: Eurostat apro_cpsh1 G0000 with Q0000 fallow reservation
+          es_fod_ha <- if (exists("curr_eurostat_fodder", inherits = TRUE) &&
+                           nrow(curr_eurostat_fodder) > 0L &&
+                           "eurostat_fodder_ha" %in% names(curr_eurostat_fodder)) {
+            as.numeric(curr_eurostat_fodder$eurostat_fodder_ha[1L])
           } else {
             NA_real_
           }
-          if (!is.na(mfa_fod_val) && is.finite(mfa_fod_val) && mfa_fod_val > 0) {
-            scale_f <- min(1.0, mfa_fod_val / tot_raw_dm)
+          es_fallow_ha <- if (exists("curr_eurostat_fodder", inherits = TRUE) &&
+                              nrow(curr_eurostat_fodder) > 0L &&
+                              "eurostat_fallow_ha" %in% names(curr_eurostat_fodder)) {
+            as.numeric(curr_eurostat_fodder$eurostat_fallow_ha[1L])
           } else {
-            lsu_sum_cap <- if (exists("curr_accounts", inherits = TRUE) && nrow(curr_accounts) > 0L) {
-              sum(curr_accounts$lsu, na.rm = TRUE)
-            } else {
-              0
+            NA_real_
+          }
+          fallow_res_ha <- if (!is.na(es_fallow_ha) && is.finite(es_fallow_ha) && es_fallow_ha > 0) es_fallow_ha else 0
+
+          if (!is.na(es_fod_ha) && is.finite(es_fod_ha) && es_fod_ha > 0) {
+            max_avail_ha <- max(0, tot_cap_ha - fallow_res_ha)
+            target_fod_ha <- min(es_fod_ha, max_avail_ha)
+            if (es_fod_ha > max_avail_ha + 1e-3) {
+              curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+                stage = "p07_arable_fodder", nuts0_id = curr_nuts0, year = curr_year,
+                kind = "arable_fodder_capped_by_fallow_room",
+                requested = sprintf("%.1f ha (Eurostat G0000)", es_fod_ha),
+                used = sprintf("%.1f ha (cap %.1f - fallow %.1f)", target_fod_ha, tot_cap_ha, fallow_res_ha),
+                affected_share = (es_fod_ha - target_fod_ha) / es_fod_ha,
+                reason = "Eurostat G0000 exceeded unassigned cropland capacity after reserving Q0000 fallow"
+              )
             }
-            if (lsu_sum_cap > 0) {
-              phys_gap_dm <- max(0, 4.5 * lsu_sum_cap - sum(temp_pasture$forage_dm_t))
-              scale_f <- min(1.0, phys_gap_dm / tot_raw_dm)
-            } else {
-              scale_f <- 0.5
-            }
+          } else {
+            target_fod_ha <- sum(fod_cell$cap_ha * fod_cell$w_fod)
             curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
               stage = "p07_arable_fodder", nuts0_id = curr_nuts0, year = curr_year,
-              kind = "arable_fodder_mfa_missing",
-              requested = "Eurostat EW-MFA MF1221 fodder crops DM target",
-              used = sprintf("fallback cap scale_f = %.4f", scale_f),
+              kind = "arable_fodder_eurostat_g0000_missing",
+              requested = "Eurostat apro_cpsh1 G0000 arable fodder area",
+              used = sprintf("%.1f ha (Storm-weighted OthAgr fallback)", target_fod_ha),
               affected_share = 1.0,
-              reason = "MF1221 missing/NA; capped arable fodder DM to 4.5 t DM/LSU residual gap"
+              reason = "Eurostat G0000 unavailable; used Storm-weighted OthAgr area"
             )
           }
 
-          fodder_dt <- fod_cell[, .(
-            grid_id               = grid_id,
-            x_laea_m              = x_laea_m,
-            y_laea_m              = y_laea_m,
-            simu_id               = simu_id,
-            nuts2_id              = nuts2_id,
-            lum_class             = 99L,
-            area_ha               = raw_area_ha * scale_f,
-            area_km2              = (raw_area_ha * scale_f) / 100,
-            yldf_t_dm_ha          = data.table::fifelse(raw_area_ha > 0, raw_dm_t / raw_area_ha, 0),
-            forage_dm_t           = raw_dm_t * scale_f,
-            ocpd_t_c_ha           = NA_real_,
-            docpd_t_c_ha_yr       = NA_real_,
-            nfert_kg_ha           = NA_real_,
-            fco_kg_c_ha           = NA_real_,
-            rsdc_kg_c_ha          = NA_real_,
-            nfert_org_est_kg_ha   = NA_real_,
-            nfert_synth_est_kg_ha = NA_real_,
-            grazing_mode          = "arable_fodder",
-            epic_imputed          = FALSE
-          )]
-          fodder_dt <- fodder_dt[area_ha > 0 & forage_dm_t > 0]
-          if (nrow(fodder_dt) > 0L) {
-            temp_pasture <- data.table::rbindlist(list(temp_pasture, fodder_dt), use.names = TRUE, fill = TRUE)
-            assert_contract(
-              temp_pasture, sprintf("p07/%s_%s/temp_pasture_with_fodder", curr_nuts0, curr_year),
-              req_cols     = c("grid_id", "lum_class", "area_ha", "yldf_t_dm_ha", "forage_dm_t"),
-              key_cols     = c("grid_id", "lum_class"),
-              non_neg_cols = c("area_ha", "yldf_t_dm_ha", "forage_dm_t")
-            )
-            fod_ha <- sum(fodder_dt$area_ha)
-            fod_dm <- sum(fodder_dt$forage_dm_t)
-            curr_ledger[[length(curr_ledger) + 1L]] <- new_ledger_entry(
-              "p07_arable_fodder", curr_nuts0, curr_year, "arable_fodder_area_ha", "ha",
-              fod_ha, fod_ha, sprintf("OthAgr capped scale_f=%.4f, storm_fara_roof_mean_w=%.4f (%d cells)", scale_f, mean_w_fod, nrow(fodder_dt))
-            )
-            curr_ledger[[length(curr_ledger) + 1L]] <- new_ledger_entry(
-              "p07_arable_fodder", curr_nuts0, curr_year, "arable_fodder_dm_t", "t DM",
-              fod_dm, fod_dm, sprintf("MF1221_cap=%.0f t DM (storm=%s)", ifelse(is.na(mfa_fod_val), NA_real_, mfa_fod_val), storm_fod_applied)
-            )
-            message(sprintf("  [p07] Arable fodder (lum=99): +%.1f ha, +%.0f t DM (scale_f=%.4f, storm_fara_roof_mean_w=%.4f).",
-                            fod_ha, fod_dm, scale_f, mean_w_fod))
+          ## Exact water-filling spatial allocation onto cap_ha weighted by pmax(w_fod, 1e-3)
+          fod_cell[, w_alloc := pmax(w_fod, 1e-3)]
+          fod_cell[, alloc_ha := 0]
+          if (target_fod_ha > 0) {
+            rem <- min(target_fod_ha, tot_cap_ha)
+            active <- rep(TRUE, nrow(fod_cell))
+            for (iter in seq_len(30L)) {
+              if (rem <= 1e-6 || !any(active)) break
+              w_act <- fod_cell$w_alloc[active] * fod_cell$cap_ha[active]
+              w_sum <- sum(w_act)
+              if (w_sum <= 0) break
+              prop <- fod_cell$alloc_ha[active] + rem * (w_act / w_sum)
+              cap_act <- fod_cell$cap_ha[active]
+              hit <- prop >= cap_act - 1e-9
+              if (!any(hit)) {
+                fod_cell$alloc_ha[active] <- prop
+                rem <- 0
+                break
+              }
+              act_idx <- which(active)
+              hit_idx <- act_idx[hit]
+              rem <- rem - sum(cap_act[hit] - fod_cell$alloc_ha[hit_idx])
+              fod_cell$alloc_ha[hit_idx] <- cap_act[hit]
+              active[hit_idx] <- FALSE
+            }
+          }
+
+          fod_cell <- fod_cell[alloc_ha > 1e-6]
+          if (nrow(fod_cell) > 0L) {
+            tot_alloc_ha <- sum(fod_cell$alloc_ha)
+            raw_tot_dm   <- sum(fod_cell$alloc_ha * fod_cell$yldf_mown_cell)
+            raw_mean_yld <- raw_tot_dm / tot_alloc_ha
+
+            mfa_fod_val <- if (exists("curr_eurostat_mfa", inherits = TRUE) &&
+                               nrow(curr_eurostat_mfa) > 0L &&
+                               "mfa_fodder_crops_dm_t" %in% names(curr_eurostat_mfa)) {
+              as.numeric(curr_eurostat_mfa$mfa_fodder_crops_dm_t[1L])
+            } else {
+              NA_real_
+            }
+            lum19_sub <- EPIC_grass_params[lum_class == 19L & simu_id %in% unique(curr_grid$simu_id)]
+            q99_lum19 <- if (nrow(lum19_sub) > 0L) {
+              as.numeric(stats::quantile(lum19_sub$yldf_t_dm_ha, 0.99, na.rm = TRUE))
+            } else {
+              12.0
+            }
+            if (!is.finite(q99_lum19) || q99_lum19 <= 0) q99_lum19 <- 12.0
+
+            if (!is.na(mfa_fod_val) && is.finite(mfa_fod_val) && mfa_fod_val > 0) {
+              target_dm_t     <- min(mfa_fod_val, tot_alloc_ha * max(12.0, q99_lum19))
+              target_mean_yld <- target_dm_t / tot_alloc_ha
+            } else {
+              target_mean_yld <- raw_mean_yld
+              target_dm_t     <- raw_tot_dm
+              curr_fallbacks[[length(curr_fallbacks) + 1L]] <- new_fallback_entry(
+                stage = "p07_arable_fodder", nuts0_id = curr_nuts0, year = curr_year,
+                kind = "arable_fodder_mfa_missing",
+                requested = "Eurostat EW-MFA MF1221 fodder crops DM target",
+                used = sprintf("native EPIC mown yield %.2f t DM/ha", target_mean_yld),
+                affected_share = 1.0,
+                reason = "MF1221 missing/NA; retained native EPIC mown-grass yield without artificial floor"
+              )
+            }
+
+            ## Option B dynamic empirical cell-level yield cap + water-filling redistribution
+            cell_yld_cap <- max(1.5 * target_mean_yld, q99_lum19)
+            yld_alloc <- rep(0, nrow(fod_cell))
+            rem_dm <- min(target_dm_t, tot_alloc_ha * cell_yld_cap)
+            act <- rep(TRUE, nrow(fod_cell))
+            for (iter_y in seq_len(30L)) {
+              if (rem_dm <= 1e-4 || !any(act)) break
+              w_dm <- fod_cell$alloc_ha[act] * fod_cell$yldf_mown_cell[act]
+              w_dm_sum <- sum(w_dm)
+              if (w_dm_sum <= 0) break
+              scale_step <- rem_dm / w_dm_sum
+              prop_yld <- yld_alloc[act] + fod_cell$yldf_mown_cell[act] * scale_step
+              hit <- prop_yld >= cell_yld_cap - 1e-9
+              if (!any(hit)) {
+                yld_alloc[act] <- prop_yld
+                rem_dm <- 0
+                break
+              }
+              act_idx <- which(act)
+              hit_idx <- act_idx[hit]
+              rem_dm <- rem_dm - sum(fod_cell$alloc_ha[hit_idx] * (cell_yld_cap - yld_alloc[hit_idx]))
+              yld_alloc[hit_idx] <- cell_yld_cap
+              act[hit_idx] <- FALSE
+            }
+            fod_cell[, yld_alloc_cell := yld_alloc]
+            yld_scale <- if (raw_mean_yld > 0) (sum(fod_cell$alloc_ha * fod_cell$yld_alloc_cell) / tot_alloc_ha) / raw_mean_yld else 1.0
+
+            fodder_dt <- fod_cell[, .(
+              grid_id               = grid_id,
+              x_laea_m              = x_laea_m,
+              y_laea_m              = y_laea_m,
+              simu_id               = simu_id,
+              nuts2_id              = nuts2_id,
+              lum_class             = 99L,
+              area_ha               = alloc_ha,
+              area_km2              = alloc_ha / 100,
+              yldf_t_dm_ha          = yld_alloc_cell,
+              forage_dm_t           = alloc_ha * yld_alloc_cell,
+              ocpd_t_c_ha           = NA_real_,
+              docpd_t_c_ha_yr       = NA_real_,
+              nfert_kg_ha           = NA_real_,
+              fco_kg_c_ha           = NA_real_,
+              rsdc_kg_c_ha          = NA_real_,
+              nfert_org_est_kg_ha   = NA_real_,
+              nfert_synth_est_kg_ha = NA_real_,
+              grazing_mode          = "arable_fodder",
+              epic_imputed          = FALSE
+            )]
+            fodder_dt <- fodder_dt[area_ha > 0 & forage_dm_t > 0]
+            if (nrow(fodder_dt) > 0L) {
+              temp_pasture <- data.table::rbindlist(list(temp_pasture, fodder_dt), use.names = TRUE, fill = TRUE)
+              assert_contract(
+                temp_pasture, sprintf("p07/%s_%s/temp_pasture_with_fodder", curr_nuts0, curr_year),
+                req_cols     = c("grid_id", "lum_class", "area_ha", "yldf_t_dm_ha", "forage_dm_t"),
+                key_cols     = c("grid_id", "lum_class"),
+                non_neg_cols = c("area_ha", "yldf_t_dm_ha", "forage_dm_t")
+              )
+              fod_ha <- sum(fodder_dt$area_ha)
+              fod_dm <- sum(fodder_dt$forage_dm_t)
+              rem_ha <- tot_oth_ha - fod_ha
+              curr_ledger[[length(curr_ledger) + 1L]] <- new_ledger_entry(
+                "p07_arable_fodder", curr_nuts0, curr_year, "arable_fodder_area_ha", "ha",
+                fod_ha, target_fod_ha,
+                sprintf("es_g0000=%.1f ha, fallow=%.1f ha, rem=%.1f ha, storm_w=%.4f (%d cells)",
+                        ifelse(!is.na(es_fod_ha), es_fod_ha, NA_real_), fallow_res_ha, rem_ha, mean_w_fod, nrow(fodder_dt))
+              )
+              curr_ledger[[length(curr_ledger) + 1L]] <- new_ledger_entry(
+                "p07_arable_fodder", curr_nuts0, curr_year, "arable_fodder_dm_t", "t DM",
+                fod_dm, fod_dm,
+                sprintf("mean_yld=%.2f t DM/ha (cell_cap=%.2f, q99_lum19=%.2f, yld_scale=%.3f, MF1221=%.0f t DM)",
+                        fod_dm / fod_ha, cell_yld_cap, q99_lum19, yld_scale, ifelse(is.na(mfa_fod_val), NA_real_, mfa_fod_val))
+              )
+              message(sprintf("  [p07] Arable fodder (lum=99): +%.1f ha (ES G0000=%.1f), +%.0f t DM (%.2f t DM/ha, cap=%.2f).",
+                              fod_ha, ifelse(is.na(es_fod_ha), NA_real_, es_fod_ha), fod_dm, fod_dm / fod_ha, cell_yld_cap))
+            }
           }
         }
       }

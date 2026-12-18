@@ -1,6 +1,6 @@
 band_index,band_name,variable_type,value_semantics,unit,datatype,nodata,overview_resampling,description
-1,area_ha,extensive,area,ha,FLT4S,-9999,AVERAGE,Total managed pasture and grassland area (LUM 15-25) per 1 km EEA pixel
-2,yldf_t_dm_ha,intensive,rate,t DM/ha/yr,FLT4S,-9999,AVERAGE,Area-weighted mean EPIC dry-matter forage yield across LUM 15-25
+1,area_ha,extensive,area,ha,FLT4S,-9999,AVERAGE,Total permanent and heterogeneous grassland area (LUM 15-26 4012-4013; excludes arable fodder LUM 99) per 1 km EEA pixel
+2,yldf_t_dm_ha,intensive,rate,t DM/ha/yr,FLT4S,-9999,AVERAGE,Area-weighted mean dry-matter forage yield across pasture and arable fodder
 3,forage_dm_t,extensive,mass,t DM/yr,FLT4S,-9999,AVERAGE,Total annual dry-matter forage production on managed pasture and grassland
 4,lsu_total,extensive,count,LSU,FLT4S,-9999,AVERAGE,Total ruminant Livestock Units allocated via national spatial carrying-capacity proxy (forage/gamma_c; not a comprehensive feed balance)
 5,dairy_cattle_lsu,extensive,count,LSU,FLT4S,-9999,AVERAGE,Downscaled dairy cattle population (Livestock Units)
@@ -27,3 +27,4 @@ band_index,band_name,variable_type,value_semantics,unit,datatype,nodata,overview
 26,ocpd_t_c_ha,intensive,stock,t C/ha,FLT4S,-9999,AVERAGE,Area-weighted mean EPIC initial topsoil organic carbon stock
 27,docpd_t_c_ha_yr,intensive,flux,t C/ha/yr,FLT4S,-9999,AVERAGE,Area-weighted mean EPIC 20-year annual soil organic carbon change
 28,nfert_kg_ha,intensive,rate,kg N/ha/yr,FLT4S,-9999,AVERAGE,Area-weighted mean EPIC synthetic + manure total N rate
+29,arable_fodder_area_ha,extensive,area,ha,FLT4S,-9999,AVERAGE,Arable fodder / temporary grassland area (LUM 99 derived from cropland OthAgr and Eurostat G0000; separate from LUM grassland area_ha)
