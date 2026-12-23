@@ -1,6 +1,6 @@
-# iBIOM-EU-AgriGrid
+# CALIBRA-EU-AgriGrid
 
-**Title: High-Resolution Gridded European Cropland, Pasture-Livestock & Agricultural GHG Datasets (`EPSG:3035`, `ibiom-eu-agrigrid`)**
+**Title: High-Resolution Gridded European Cropland, Pasture-Livestock & Agricultural GHG Datasets (`EPSG:3035`, `calibra-eu-agrigrid`)**
 
 ## Abstract
 Agricultural land use and management have profound impacts on soils, biodiversity, air quality, and greenhouse gas balances. This repository integrates two harmonized R pipelines sharing canonical LAMASUS 100 m Land Use and Management (`LUM`) inputs, single-source-of-truth lookup dictionaries (`codes/support/dictionaries/`), atomic I/O contracts (`codes/support/fun_contracts.R`), and the vendored `external/cascade-core` solver engine (`cascadecore::downscale()` and `cascadecore::fienberg()`):

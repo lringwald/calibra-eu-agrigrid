@@ -1,6 +1,20 @@
-# `iBIOM-EU-AgriGrid` Methodology (`v1.2`, Option A)
+---
+writing:
+  genre: lu-report
+  spelling: en-US
+  tier: working-draft
+suite_id:
+  - ibiom_2000_fodder_20261218_0346042
+  - ibiom_2010_fodder_20261218_0346042
+  - ibiom_2018_fodder_20261218_0346042
+git_commit: "0346042a6f94ed827d0d953c2da9a5e2e6798388"
+---
 
-**Repository:** `ibiom-eu-agrigrid` (branch `iBIOM_v2`, base commit `5a2bbc0`, `cascadecore` `v0.1.0`)  
+> **Working draft (`v1.2.1`, commit `0346042`):** Technical methodology reference; result values are sourced from the `20261218_0346042` runs, pending registry/macro integration for external publication.
+
+# `CALIBRA-EU-AgriGrid` Methodology (`v1.2.1`, Option A)
+
+**Repository:** `calibra-eu-agrigrid` (branch `iBIOM_v2`, commit `0346042`, `cascadecore` `v0.1.0`)  
 **Spatial Domain & Grid:** EU-27 + UK (`28` countries), `1 km` ETRS89-extended / LAEA Europe (`EPSG:3035`, `6,387,095` grid cells)  
 **Reference Snapshots:** `2000` (`1998–2002`), `2010` (`2008–2012`), `2018` (`2016–2020`)  
 **Primary Modules:** Cropland (`main.R`), Pasture & Ruminant Livestock (`main_pasture.R`), and Unified Agricultural GHG (`codes/17_unified_agri_emissions.R`)
@@ -9,7 +23,7 @@
 
 ## 1. Overview & Coupled Pipeline Architecture
 
-`iBIOM-EU-AgriGrid` is a harmonized, mass-conserving spatial downscaling framework that disaggregates national agricultural accounts (crops, irrigated area, ruminant herds, milk/meat production, and agricultural greenhouse gas fluxes) onto a unified `1 km` European reference grid (`EPSG:3035`) and aggregates them consistently onto EPIC Simulation Units (`simu_id`) and GLOBIOM-EU 5-arcmin zones.
+`CALIBRA-EU-AgriGrid` is a harmonized, mass-conserving spatial downscaling framework that disaggregates national agricultural accounts (crops, irrigated area, ruminant herds, milk/meat production, and agricultural greenhouse gas fluxes) onto a unified `1 km` European reference grid (`EPSG:3035`) and aggregates them consistently onto EPIC Simulation Units (`simu_id`) and GLOBIOM-EU 5-arcmin zones.
 
 The pipeline executes three coupled stages via `entrypoint.sh` (`TASK=all`):
 
@@ -21,15 +35,15 @@ flowchart TD
     SPINE --> P05
 
     C05 --> C09["09: Crop Area Downscaling (cascadecore::downscale)"]
-    STORM["Storm/CAPRI 26-Band 1 km Priors"] --> C09
+    PRIOR["Baumert et al. (2025) 1 km Crop-Share Priors"] --> C09
     FAO_C["FAOSTAT 5-yr Crop Targets (QCL)"] --> C09
 
-    C09 --> C10["10: Irrigation Matching (Bonn + AQUASTAT)"]
-    BONN["Bonn Total_IR_A Rasters"] --> C10
+    C09 --> C10["10: Irrigation Matching (ECIRA + AQUASTAT)"]
+    ECIRA["ECIRA Total_IR_A Rasters (2010-2020)"] --> C10
     AQUA["AQUASTAT_irri.csv (+/-5 yr window)"] --> C10
 
     C10 --> C11["11: Yield Shifter & Cropland GHG (EPIC + IPCC 2019)"]
-    C09 -.->|"OthAgr residual + Storm FARA+ROOF"| P07
+    C09 -.->|"OthAgr residual + Baumert FARA+ROOF"| P07
 
     P05 --> P07["p07: EPIC Grassland Params + Arable Fodder (LUM 99)"]
     MFA["Eurostat EW-MFA MF1221 Cap"] --> P07
@@ -78,8 +92,8 @@ flowchart TD
 
 ### 2.4 Statistical Targets & Spatial Priors
 - **FAOSTAT 5-Year Centered Targets (`QCL`, `GLE`, `EMN`, `EK`):** Averaged over `1998–2002` (`2000`), `2008–2012` (`2010`), and `2016–2020` (`2018`). Cattle LSU factors follow FAOSTAT `EK` (`0.90` EU-15, `0.60` Eastern EU + `MT`; `0.10` sheep & goats).
-- **Storm / CAPRI `1 km` Crop Priors:** `26` CAPRI crop bands aligned to `EPSG:3035` (`codes/support/dictionaries/storm_prior_bands.csv`).
-- **Irrigation Targets & Suitability:** `AQUASTAT_irri.csv` (`aquastat_crop_crosswalk.csv`) + Bonn `Total_IR_A_<year>.tif` (`2010–2020`, `EPSG:3035`).
+- **EU Probabilistic `1 km` Crop-Share Priors (Baumert et al., 2025):** `EU_expected_crop_shares_{2000,2010,2018}.tif` (`1` weight band + `25` CAPRI-aligned crop bands, `EPSG:3035`, Univ. of Bonn; *Data in Brief*, 60, 111472, `DOI: 10.1016/j.dib.2025.111472`; Zenodo `DOI: 10.5281/zenodo.14409497`; methodology: Baumert et al., 2024, *Ecological Informatics*, `DOI: 10.1016/j.ecoinf.2024.102836`; band index in `codes/support/dictionaries/storm_prior_bands.csv`).
+- **Irrigation Targets & Suitability:** `AQUASTAT_irri.csv` (`aquastat_crop_crosswalk.csv`) + ECIRA `Total_IR_A_<year>.tif` (`2010–2020`, `EPSG:3035`; Zhu et al., 2025, `DOI: 10.1038/s41597-025-05628-y`, Zenodo `DOI: 10.5281/zenodo.13836971`).
 - **Eurostat NUTS2 Priors, Fodder/Fallow & EW-MFA (`eurostat` API):** `ef_lsk_bovine`, `ef_lsk_sheep`, `ef_lsk_goats`, `agr_r_milkpr`, `apro_cpsh1` (`G0000` arable green fodder, `Q0000` fallow, `ARA` arable land via `codes/support/prep_eurostat_fodder.R` → `eurostat_priors_nat_fodder.parquet`), and `env_ac_mfa` (`MF1221`/`MF1222` converted from 15% moisture to dry matter via `0.85 t DM / t`). Legacy NUTS 2006/2010/2013/2021 codes are harmonized to NUTS 2016 via `nuts2_2021_to_2016_crosswalk.csv` and `nuts2_legacy_to_2016_crosswalk.csv` (including the Ireland NUTS 2013 → 2016 crosswalk).
 
 ---
@@ -89,13 +103,13 @@ flowchart TD
 ### 3.1 Startmap & Crop Area Allocation (`05_prepare_startmap.R`, `09_area_matching.R`)
 1. `100 m` pixels in `LUM 2001–2005` are aggregated per `1 km` cell and management class (`M1.rf`–`M5.rf`) to define cell-level cropland capacity (`area_km2`).
 2. **Infeasibility safeguard:** If national `sum(target_area_km2)` exceeds total LUM cropland capacity (`OthAgr < 0`), all crop targets are scaled down proportionally to `tot_area * (1 - 1e-12)` (`target_area_rescaled_to_lum_cap`).
-3. **Prior normalization:** Storm `1 km` priors are normalized across active crops + `OthAgr` per cell. If an active crop has zero prior everywhere in a country, a uniform `1e-6` prior is assigned (`zero_prior_uniform_fallback`).
-4. **Entropy-minimizing allocation:** `cascadecore::downscale()` solves for cell-level crop areas matching exact national FAOSTAT targets while minimizing KL-divergence from Storm priors; unallocated cropland emerges automatically as `OthAgr`.
+3. **Prior normalization:** Baumert et al. (2025) `1 km` expected crop-share priors are normalized across active crops + `OthAgr` per cell. If an active crop has zero prior everywhere in a country, a uniform `1e-6` prior is assigned (`zero_prior_uniform_fallback`).
+4. **Entropy-minimizing allocation:** `cascadecore::downscale()` solves for cell-level crop areas matching exact national FAOSTAT targets while minimizing KL-divergence from the Baumert et al. (2025) priors; unallocated cropland emerges automatically as `OthAgr`.
 
 ### 3.2 Irrigation Matching (`08_prepare_targets.R`, `10_irri_matching.R`)
 1. **AQUASTAT targets:** Filters `AQUASTAT_irri.csv` (`Harvested irrigated temporary crop area`) within a **`±5`-year window** around the target year (falling back to all available years if a country has no positive records in `±5` years, logged as `aquastat_all_years_fallback`).
 2. **Crosswalk partitioning:** Direct AQUASTAT items (`Wheat`, `Barley`, `Maize`, `Rice`, `Potatoes`, `Sugar beet`, `Sunflower`, `Soybeans`, `Cotton`) are mapped 1:1. Aggregate items (`Other cereals`, `Leguminous crops`, `Other crops`) are split across uncovered GLOBIOM crops in proportion to `target_area_km2`. Each crop's irrigated target is capped at **80% of its national area target** (`aquastat_irri_capped_80pct`).
-3. **Spatial allocation (`M5.ir`):** Extracts Bonn irrigated area (`Total_IR_A_<year>.tif`; `2000` falls back to `2010` since the Bonn series begins in `2010`, logged as `irrigation_raster_year_fallback`) at `1 km` cell centroids and allocates irrigated area (`M5.ir`) across cells where the crop is allocated and Bonn irrigated area is positive, bounded by feasible overlap `pmin(max_irri_km2, target_irri_km2)`.
+3. **Spatial allocation (`M5.ir`):** Extracts ECIRA total irrigated area (`Total_IR_A_<year>.tif`; `2000` falls back to `2010` since the ECIRA series begins in `2010`, logged as `irrigation_raster_year_fallback`) at `1 km` cell centroids and allocates irrigated area (`M5.ir`) across cells where the crop is allocated and ECIRA irrigated area is positive, bounded by feasible overlap `pmin(max_irri_km2, target_irri_km2)`.
 
 ### 3.3 Production Reconciliation & Cropland GHG (`11_production_matching.R`, `fun_agri_ghg.R`)
 1. **Yield shifters:** Raw EPIC yields (`yield_t_ha`) are evaluated over allocated `(grid_id, crop_code, mgmt_class)` cells. A multiplicative national crop shifter `adj_factor = target_prod_kt / raw_prod_kt` scales cell yields so national production matches FAOSTAT `QCL` 100%.
@@ -127,13 +141,13 @@ flowchart TD
 | `26` | `unmanaged_grass` | `unmanaged` | `FALSE` | Native EPIC `26` |
 | `4012` | `het_grass_int` (C1) | `direct_pasture` | `TRUE` | Proxy: EPIC `LUM 17` (Tier 3 Mod) |
 | `4013` | `het_grass_ext` (C2) | `direct_pasture` | `FALSE` | Proxy: EPIC `LUM 18` (Tier 4 Ext, synth N = 0) |
-| `99` | `arable_fodder` (`OthAgr`) | `arable_fodder` | `FALSE` | Cropland `OthAgr` + Storm `FARA+ROOF` + EPIC `19–22` |
+| `99` | `arable_fodder` (`OthAgr`) | `arable_fodder` | `FALSE` | Cropland `OthAgr` + Baumert et al. (2025) `FARA+ROOF` + EPIC `19–22` |
 
 ### 4.2 Arable Fodder Carrying Capacity (`INCLUDE_ARABLE_FODDER = TRUE`, `lum_class = 99`)
 When enabled (`v1.2`), `p07_load_epic_grass.R` supplements permanent grassland with temporary arable fodder without altering cropland area or soil accounting:
 1. Reads `OthAgr` cell areas (`area_km2`) from `cropland_alloc.parquet`, bounded per cell to non-pasture capacity (`cap_ha = pmin(oth_area_ha, pmax(0, 100 - perm_ha))`).
 2. Sets the national arable fodder area target to Eurostat `apro_cpsh1` `G0000` (`eurostat_priors_nat_fodder.parquet`, 5-year centered windows `2000–2002`, `2008–2012`, `2016–2020`, replacing `2000` `G1000==G2000` duplications in `SE`/`UK` with nearest reliable `2010`), bounded by available unassigned cropland after reserving Eurostat `Q0000` fallow (`max_avail_ha = max(0, sum(cap_ha) - fallow_ha)`).
-3. Allocates `target_fod_ha` spatially across `OthAgr` cells via exact capacity-constrained water-filling weighted by Storm CAPRI `FARA + ROOF` shares over arable-only residual bands (`INDU`, `TOBA`, `VEGE`; permanent crops `CITR`, `FRUI`, `OLIV`, `VINY` excluded) with a `1e-3` floor (`w_alloc = pmax(w_fod, 1e-3)`).
+3. Allocates `target_fod_ha` spatially across `OthAgr` cells via exact capacity-constrained water-filling weighted by Baumert et al. (2025) `FARA + ROOF` shares over arable-only residual bands (`INDU`, `TOBA`, `VEGE`; permanent crops `CITR`, `FRUI`, `OLIV`, `VINY` excluded) with a `1e-3` floor (`w_alloc = pmax(w_fod, 1e-3)`).
 4. Assigns EPIC mown-grass forage yields (`LUM 19–22` matched by cropland management tier `M1.rf/M2.rf -> 22`, `M3.rf -> 21`, `M4.rf -> 20`, `M5.rf/M5.ir -> 19`) for the sub-national spatial yield gradient, and calibrates the national mean yield multiplicatively to `MF1221_DM / sum(alloc_ha)` clamped to `[3.5, 12.0] t DM/ha` (`[4.5, 12.0]` fallback when `MF1221` is `NA`, e.g. `UK` 2010/2018).
 5. Sets `co2_soc_t = 0`, `n_synth_applied_kg = 0`, `n2o_synth_fert_total_t = 0`, and `ghg_pasture_soil_co2e_t = 0` on all `lum_class == 99` rows, preventing any soil double-counting with cropland.
 
@@ -173,14 +187,14 @@ Default GWP100 follows **IPCC AR6** (`GWP_CH4 = 27`, `GWP_N2O = 273`; optional `
 
 ## 6. Verification, Conservation & Empirical QA Results (`2000`, `2010`, `2018`)
 
-All three full EU-28 Option A runs (`ibiom_2000_fodder`, `ibiom_2010_fodder`, `ibiom_2018_fodder`) passed every conservation, zero-double-counting, and external validation check:
+All three full EU-28 Option A runs (`ibiom_2000_fodder_20261218_0346042`, `ibiom_2010_fodder_20261218_0346042`, `ibiom_2018_fodder_20261218_0346042`) passed every conservation, zero-double-counting, and external validation check (with pasture–livestock modeled across EU-26; `CY` and `MT` have no modeled pasture–livestock allocation):
 
 ### 6.1 Conservation Ledgers & Unified Totals
 | Run | Cropland max `|rel_diff|` | Pasture max `|rel_diff|` | Stage 17 Status | Unified Cells | Cropland Area (Mha) | Pasture+Fodder Area (Mha) | Pasture Net GHG (Mt CO2e, AR6) |
 |---|---:|---:|---|---:|---:|---:|---:|
-| `ibiom_2000_fodder` | `3.67e-09` | `5.36e-13` | `PASS` | 3,138,205 | 69.43 | 81.74 | **278.95** |
-| `ibiom_2010_fodder` | `4.37e-08` | `3.05e-13` | `PASS` | 3,115,047 | 66.05 | 80.25 | **245.73** |
-| `ibiom_2018_fodder` | `8.05e-07` | `3.88e-13` | `PASS` | 3,107,454 | 64.42 | 81.36 | **240.33** |
+| `ibiom_2000_fodder_20261218_0346042` | `3.67e-09` | `5.37e-13` | `PASS` | 3,138,205 | 69.43 | 81.74 | **278.95** |
+| `ibiom_2010_fodder_20261218_0346042` | `4.37e-08` | `3.05e-13` | `PASS` | 3,115,047 | 66.05 | 80.25 | **245.73** |
+| `ibiom_2018_fodder_20261218_0346042` | `8.05e-07` | `3.87e-13` | `PASS` | 3,107,454 | 64.42 | 81.36 | **240.33** |
 
 ### 6.2 EU-28 Per-Class Grassland & Arable Fodder Breakdown (`2018`)
 | LUM Group (`ibiom_2018_fodder`) | Area (ha) | Forage DM (kt) | Mean YLDF (t DM/ha) | `co2_soc_t` | `n2o_synth_fert_total_t` | `ghg_pasture_soil_co2e_t` |
@@ -192,20 +206,20 @@ All three full EU-28 Option A runs (`ibiom_2000_fodder`, `ibiom_2010_fodder`, `i
 | `99_arable_fodder` | 20,036,175 | 148,138.2 | 7.39 | **0** | **0.0** | **0.0** |
 
 ### 6.3 Independent NUTS2 & Temporal Validation
-- **NUTS2 Total LSU Validation (`performance_nuts2_total_lsu.csv`, 21–22 multi-NUTS2 countries):**
-  - `2000`: median $r^2 = 0.772$, median Spearman $\rho = 0.818$
-  - `2010`: median $r^2 = 0.760$, median Spearman $\rho = 0.860$
-  - `2018`: median $r^2 = 0.753$, median Spearman $\rho = 0.820$
+- **NUTS2 Total LSU Validation (`performance_nuts2_total_lsu.csv`, `n_nuts2 > 1`: `21–22` multi-NUTS2 countries):**
+  - `2000`: median $r^2 = 0.716$, median Spearman $\rho = 0.818$
+  - `2010`: median $r^2 = 0.756$, median Spearman $\rho = 0.880$
+  - `2018`: median $r^2 = 0.717$, median Spearman $\rho = 0.815$
 - **Prior coverage:** `IE` and `LT` achieved `100%` NUTS2 prior coverage in all three years; `HR` transitioned from `0%` in `2000` (pre-accession) to `100%` in `2010` and `2018` ($r^2 = 1.000$).
 
 ---
 
 ## 7. Known Limitations, Spatial Diagnostics & Future Work
 
-1. **National (`NUTS0`) Carrying-Capacity Differences:** Under `GAMMA_LEVEL = nuts0`, $\gamma_c$ absorbs national differences in concentrate/silage supplementation (`2018` EU-26 range `1.85 t DM/LSU` in `PT` to `9.85 t DM/LSU` in `CZ`). Under `v1.2`, calibrating arable fodder to Eurostat `G0000` and `MF1221` raised Italy's $\gamma_c$ from `0.63` to `4.08 t DM/LSU` (`2018`), eliminating the Northern Italy `>10 LSU/ha` stocking-density hotspots.
-3. **AQUASTAT & Bonn Irrigation Coverage:** Ten EU-28 countries (`CZ, DE, EE, FI, HR, LT, LV, PL, SE, UK`) begin AQUASTAT reporting in `2006–2010` and therefore trigger `aquastat_all_years_fallback` in `2000`; `LU` has no AQUASTAT records. In addition, the Bonn `Total_IR_A_<year>.tif` series begins in `2010`, so `2000` uses `Total_IR_A_2010.tif`. Future work can replace `aquastat_all_years_fallback` with a constant-share back-casted panel.
-4. **Coastal / Insular EPIC Edge Cases:** In `IE` (`139,270 ha`, `3.4%` of grassland) and `NL` (`2,985 ha`, `0.4%`), coastal/organic SimUs have `yldf_t_dm_ha = 0` alongside `NA` in soil/N columns, so `p07` keeps `0` yield despite `epic_imputed == TRUE`. Cyprus (`CY`) borrows nearest `EL` grassland SimUIDs, and `CY`/`MT` lack EPIC cropland SOC data.
-5. **Subnational Feed Balancing:** Incorporating explicit subnational concentrate/silage trade and feed balances remains documented for future development in `docs/future_dev_subnational_feed_balance.md`.
+1. **National (`NUTS0`) Carrying-Capacity Differences:** Under `GAMMA_LEVEL = nuts0`, $\gamma_c$ absorbs national differences in concentrate/silage supplementation (`2018` EU-26 range `1.52 t DM/LSU` in `PT` to `9.85 t DM/LSU` in `CZ`, excluding `CY` and `MT` where pasture–livestock is unmodeled). Under `v1.2.1`, calibrating arable fodder to Eurostat `G0000` and `MF1221` raised Italy's $\gamma_c$ from `0.63` to `4.08 t DM/LSU` (`2018`), eliminating the Northern Italy `>10 LSU/ha` stocking-density hotspots.
+2. **AQUASTAT & ECIRA Irrigation Coverage:** Ten EU-28 countries (`CZ, DE, EE, FI, HR, LT, LV, PL, SE, UK`) begin AQUASTAT reporting in `2006–2010` and therefore trigger `aquastat_all_years_fallback` in `2000`; `LU` has no AQUASTAT records. In addition, the ECIRA `Total_IR_A_<year>.tif` series begins in `2010`, so `2000` uses `Total_IR_A_2010.tif`. Future work can replace `aquastat_all_years_fallback` with a constant-share back-casted panel.
+3. **Coastal / Insular EPIC Edge Cases:** In `IE` (`139,270 ha`, `3.4%` of grassland) and `NL` (`2,985 ha`, `0.4%`), coastal/organic SimUs have `yldf_t_dm_ha = 0` alongside `NA` in soil/N columns, so `p07` keeps `0` yield despite `epic_imputed == TRUE`. Cyprus (`CY`) borrows nearest `EL` grassland SimUIDs, and `CY`/`MT` lack EPIC cropland SOC data.
+4. **Subnational Feed Balancing:** Incorporating explicit subnational concentrate/silage trade and feed balances remains documented for future development in `docs/future_dev_subnational_feed_balance.md`.
 
 ---
 

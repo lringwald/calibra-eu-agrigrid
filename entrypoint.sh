@@ -19,7 +19,7 @@ if [ ! -f main_pasture.R ]; then
 fi
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-  echo "iBIOM-EU-AgriGrid WKUBE Routine"
+  echo "CALIBRA-EU-AgriGrid WKUBE Routine"
   echo "Tasks: trial | pasture | cropland | all | check"
   echo "Configure via environment variables or config.json (see docs/routine_config.schema.json)"
   exit 0
@@ -343,7 +343,7 @@ NOW_ID="$(sh tools/build_id.sh . 2>/dev/null || echo unknown)"
 GIT_COMMIT="${IBIOM_GIT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 
 echo "============================================================================="
-echo ">>> iBIOM-EU-AgriGrid WKUBE Routine"
+echo ">>> CALIBRA-EU-AgriGrid WKUBE Routine"
 echo ">>> Build ID:    $BUILD_ID (live disk: $NOW_ID)"
 echo ">>> Git Commit:  $GIT_COMMIT"
 echo ">>> App Dir:     $PWD"

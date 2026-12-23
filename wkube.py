@@ -25,7 +25,7 @@ from accli import WKubeTask
 HERE = os.path.dirname(os.path.abspath(__file__))
 GB = 1024 ** 3
 
-PROJECT_WORK_ROOT = "/mnt/wdrv/ibiom-eu-agrigrid"
+PROJECT_WORK_ROOT = "/mnt/wdrv/calibra-eu-agrigrid"
 LUM_HOSTED_DIR = "/mnt/wdrv/iBIOM_Explorer/Land_use_and_management"
 SHARED_PREPROC_DIR = "/mnt/wdrv/Data/preprocessed_data/iBIOM_CropMapping_input"
 VALID_TASKS = {"trial", "pasture", "cropland", "all", "check"}

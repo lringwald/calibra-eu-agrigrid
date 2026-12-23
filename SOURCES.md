@@ -1,6 +1,6 @@
 # Data Source Cards (`SOURCES.md`)
 
-Provenance registry for all raw exogenous datasets shared across `ibiom-eu-agrigrid` (`iBIOM-EU-AgriGrid`). Raw files reside read-only under `input/` or `SHARED_INPUT_DIR`.
+Provenance registry for all raw exogenous datasets shared across `calibra-eu-agrigrid` (`CALIBRA-EU-AgriGrid`). Raw files reside read-only under `input/` or `SHARED_INPUT_DIR`.
 
 ---
 
@@ -70,22 +70,22 @@ Provenance registry for all raw exogenous datasets shared across `ibiom-eu-agrig
 
 ---
 
-## 7. CAPRI / Storm 1 km Crop Spatial Priors
+## 7. EU Probabilistic 1 km Crop-Share Priors (Baumert et al., 2025)
 
 | Field | Value |
 | :--- | :--- |
-| **Name / Provider** | CAPRI / Storm 1 km Crop Area Priors (JRC / EuroCARE / IIASA) |
-| **Access / Origin** | Staged under `input/priors/` (`storm_prior_*.tif` / multiband priors indexed by `codes/support/dictionaries/storm_prior_bands.csv`). |
-| **Coverage & CRS** | `26` CAPRI crop bands aligned to `EPSG:3035` 1 km EEA grid (`100 m` LUM `2001..2005` & `3001..3005` supply total cropland capacity; Storm supplies crop-share spatial priors for `cascadecore::downscale()`). |
+| **Name / Provider** | *Yearly probabilistic crop type maps for the EU (1990–2018)* — expected crop-share rasters (Baumert, J., Heckelei, T., & Storm, H., 2025, *Data in Brief*, 60, 111472, `DOI: 10.1016/j.dib.2025.111472`; Zenodo `DOI: 10.5281/zenodo.14409497`, version `10.5281/zenodo.14409498`; methodology: Baumert et al., 2024, *Ecological Informatics*, `DOI: 10.1016/j.ecoinf.2024.102836`; University of Bonn) |
+| **Access / Origin** | Staged under `priors/new/EU_expected_crop_shares_{2000,2010,2018}.tif` (band index dictionary in `codes/support/dictionaries/storm_prior_bands.csv`). |
+| **Coverage & CRS** | `1` weight band + `25` CAPRI-aligned crop bands (`26` bands total) aligned to `EPSG:3035` 1 km EEA grid (`100 m` LUM `2001..2005` supply total arable capacity; Baumert et al., 2025 supply crop-share spatial priors for `cascadecore::downscale()` and `FARA`/`ROOF` arable-fodder weights). |
 
 ---
 
-## 8. Bonn / AQUASTAT Irrigation Maps & Targets
+## 8. ECIRA / AQUASTAT Irrigation Maps & Targets
 
 | Field | Value |
 | :--- | :--- |
-| **Name / Provider** | University of Bonn Global Map of Irrigation Areas (GMIA / Siebert et al.) + FAO AQUASTAT |
-| **Access / Origin** | Staged under `input/irrigation/` (`AQUASTAT_irri.csv` national crop-level irrigated area targets + Bonn 1 km irrigation suitability/area layers; crop mapping via `codes/support/dictionaries/aquastat_crop_crosswalk.csv`). |
+| **Name / Provider** | ECIRA (*European Crop-specific Irrigated Area*, total irrigated area layer `Total_IR_A`; Zhu, W., Baumert, J., Storm, H., Heckelei, T., & Siebert, S., 2025, *Scientific Data*, `DOI: 10.1038/s41597-025-05628-y`, Zenodo `DOI: 10.5281/zenodo.13836971`; Univ. of Bonn & Univ. of Göttingen) + FAO AQUASTAT |
+| **Access / Origin** | Staged under `input/targets/AQUASTAT_irri.csv` (national crop-level irrigated area targets) and `irrigation_Bonn/Total_IR_A_{2010..2020}.tif` (`1 km`, `EPSG:3035`, `2010–2020`, `2010` carried back to `2000`); crop mapping via `codes/support/dictionaries/aquastat_crop_crosswalk.csv`. |
 | **Definitions** | `max_irri_km2` caps cell-level `M5.ir` feasibility; Stage 10 matches national `target_irri_km2` up to `pmin(max_irri_km2, target_irri_km2)` with deviations logged in `targets_irrigation_by_country_crop.csv`. |
 
 ---

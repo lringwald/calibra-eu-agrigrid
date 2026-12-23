@@ -1,6 +1,6 @@
 # Pipeline Lineage (`PIPELINE_LINEAGE.md`)
 
-Provenance and control-flow lineage for `ibiom-eu-agrigrid` (`iBIOM-EU-AgriGrid`, unified Cropland, Pasture-Livestock & Agricultural GHG downscaling repository). See [`docs/rename_manifest.csv`](docs/rename_manifest.csv) for all harmonized identifiers and [`SOURCES.md`](SOURCES.md) for raw dataset provenance.
+Provenance and control-flow lineage for `calibra-eu-agrigrid` (`CALIBRA-EU-AgriGrid`, unified Cropland, Pasture-Livestock & Agricultural GHG downscaling repository). See [`docs/rename_manifest.csv`](docs/rename_manifest.csv) for all harmonized identifiers and [`SOURCES.md`](SOURCES.md) for raw dataset provenance.
 
 ---
 

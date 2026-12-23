@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # =============================================================================
-# Unified test runner for ibiom-eu-agrigrid
+# Unified test runner for calibra-eu-agrigrid
 # =============================================================================
 
 suites <- c(

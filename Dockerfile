@@ -1,9 +1,9 @@
 # =============================================================================
-# Dockerfile — Container image for iBIOM-EU-AgriGrid (Cropland, Pasture-Livestock & Agri GHG) WKUBE
+# Dockerfile — Container image for CALIBRA-EU-AgriGrid (Cropland, Pasture-Livestock & Agri GHG) WKUBE
 # =============================================================================
 FROM rocker/geospatial:4.4.1
 
-LABEL description="iBIOM-EU-AgriGrid (European Cropland, Pasture-Livestock & Agricultural GHG Gridded Datasets) WKUBE Routine"
+LABEL description="CALIBRA-EU-AgriGrid (European Cropland, Pasture-Livestock & Agricultural GHG Gridded Datasets) WKUBE Routine"
 
 ENV DEBIAN_FRONTEND=noninteractive
 

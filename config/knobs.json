@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "KNOB REGISTRY for ibiom-eu-agrigrid (Cropland, Pasture-Livestock & Agri GHG) WKUBE Routine.",
+    "KNOB REGISTRY for calibra-eu-agrigrid (Cropland, Pasture-Livestock & Agri GHG) WKUBE Routine.",
     "Run `Rscript tools/gen_config.R` after editing this file to regenerate:",
     "  - config/knobs.generated.sh",
     "  - docs/routine_config.schema.json",
@@ -17,7 +17,13 @@
       "category": "execution",
       "cli_flag": "--task",
       "label": "Workflow Task",
-      "enum": ["trial", "pasture", "cropland", "all", "check"],
+      "enum": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all",
+        "check"
+      ],
       "desc": "Execution task: 'trial' runs codes/pasture/p00_check_env.R + main_pasture.R for AT, NL, ES in 2018; 'pasture' runs the pasture & ruminant livestock downscaling pipeline; 'cropland' runs main.R; 'all' runs both pasture and cropland pipelines; 'check' runs codes/pasture/p00_check_env.R only.",
       "tasks": []
     },
@@ -32,7 +38,13 @@
       "cli_flag": "--years",
       "label": "Reference Year(s)",
       "desc": "Comma-separated LAMASUS LUM reference year(s) from {2000, 2010, 2018}, or 'all' to run 2000,2010,2018.",
-      "tasks": ["trial", "pasture", "cropland", "all", "check"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all",
+        "check"
+      ]
     },
     {
       "name": "COUNTRIES",
@@ -45,7 +57,13 @@
       "cli_flag": "--countries",
       "label": "Country Subset (NUTS0)",
       "desc": "Comma-separated NUTS0 country codes (e.g. 'AT,NL,ES'), or 'all' for all mapped EU countries (countries with 0 managed pixels in LUM, such as MT/CY, are automatically skipped and recorded in manifest fallbacks). Trial mode (TASK='trial' or TRIAL='1') defaults 'all' to 'AT,NL,ES'.",
-      "tasks": ["trial", "pasture", "cropland", "all", "check"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all",
+        "check"
+      ]
     },
     {
       "name": "RESULT_TAG",
@@ -110,7 +128,10 @@
       "cli_flag": "--gams-path",
       "label": "Optional GAMS Installation Path",
       "desc": "Optional path to GAMS binary directory (needed only if re-building legacy GLOBIOM .gdx tables via prep_globiom_old_crops.R or prep_globiom_targets.R).",
-      "tasks": ["cropland", "all"]
+      "tasks": [
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "OUTPUT_DIR",
@@ -135,9 +156,15 @@
       "category": "accounting",
       "cli_flag": "--livestock-source",
       "label": "Livestock Accounting Source",
-      "enum": ["faostat"],
+      "enum": [
+        "faostat"
+      ],
       "desc": "National livestock herd, production, and excretion accounting source ('faostat' QCL/GLE/EMN/EK).",
-      "tasks": ["trial", "pasture", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "all"
+      ]
     },
     {
       "name": "EMISSION_SOURCE",
@@ -149,9 +176,16 @@
       "category": "accounting",
       "cli_flag": "--emission-source",
       "label": "FAOSTAT GLE Emission Inventory Source",
-      "enum": ["FAO TIER 1", "UNFCCC"],
+      "enum": [
+        "FAO TIER 1",
+        "UNFCCC"
+      ],
       "desc": "Inventory series selected from FAOSTAT GLE livestock emissions ('FAO TIER 1' has complete EU coverage; 'UNFCCC' where reported).",
-      "tasks": ["trial", "pasture", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "all"
+      ]
     },
     {
       "name": "USE_EUROSTAT_PRIORS",
@@ -163,9 +197,16 @@
       "category": "disaggregation",
       "cli_flag": "--use-eurostat-priors",
       "label": "Use Eurostat NUTS2 Priors",
-      "enum": ["1", "0"],
+      "enum": [
+        "1",
+        "0"
+      ],
       "desc": "Use Eurostat NUTS2 livestock species shares (ef_lsk_*) and milk yields (agr_r_milkpr) as spatial priors in cascadecore::fienberg IPF ('1' = enabled, '0' = uniform national baseline).",
-      "tasks": ["trial", "pasture", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "all"
+      ]
     },
     {
       "name": "GAMMA_LEVEL",
@@ -177,9 +218,16 @@
       "category": "disaggregation",
       "cli_flag": "--gamma-level",
       "label": "Grazing Coefficient Spatial Level",
-      "enum": ["nuts0", "nuts2"],
+      "enum": [
+        "nuts0",
+        "nuts2"
+      ],
       "desc": "Spatial level for the endogenous pasture carrying-capacity proxy: 'nuts0' = single national gamma_c (default baseline); 'nuts2' = optional Part A sub-national NUTS2 gamma_r from Eurostat FSS harmonized to FAOSTAT EK with clamping [0.25, 4.0] x gamma_c and unmatched-region fallback to gamma_c.",
-      "tasks": ["trial", "pasture", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "all"
+      ]
     },
     {
       "name": "INCLUDE_ARABLE_FODDER",
@@ -191,9 +239,16 @@
       "category": "disaggregation",
       "cli_flag": "--include-arable-fodder",
       "label": "Include Arable Fodder (OthAgr + MF1221)",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Opt-in v1.1 mode: augment permanent grassland (LUM 15-25) ruminant carrying capacity with arable OthAgr fodder/temporary leys (EPIC mown-grassland yield capped by Eurostat EW-MFA MF1221) with zero soil/fertilizer double-counting ('0' = permanent grassland only, '1' = include arable fodder).",
-      "tasks": ["trial", "pasture", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "all"
+      ]
     },
     {
       "name": "GWP_VERSION",
@@ -205,9 +260,17 @@
       "category": "accounting",
       "cli_flag": "--gwp-version",
       "label": "IPCC GWP100 Metric Version",
-      "enum": ["AR6", "AR5", "AR4"],
+      "enum": [
+        "AR6",
+        "AR5",
+        "AR4"
+      ],
       "desc": "100-year Global Warming Potential weights for CH4 and N2O ('AR6': 27/273, 'AR5': 28/265, 'AR4': 25/298).",
-      "tasks": ["trial", "pasture", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "all"
+      ]
     },
     {
       "name": "EXPORT_SPATIAL",
@@ -219,9 +282,17 @@
       "category": "outputs",
       "cli_flag": "--export-spatial",
       "label": "Export Spatial Country Outputs",
-      "enum": ["1", "0"],
+      "enum": [
+        "1",
+        "0"
+      ],
       "desc": "Export unified EU COGs (1 km and/or 100 m per OUTPUT_RESOLUTION), per-country 1 km Parquets, and per-country 100 m summary COGs ('1' = enabled, '0' = RDS/CSV/aggregated Parquets only). Per-country GPKGs, 1 km multiband COGs, and 100 m Parquets are opt-in via dedicated EXPORT_COUNTRY_* flags.",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "EXPORT_COUNTRY_GPKG",
@@ -233,9 +304,17 @@
       "category": "outputs",
       "cli_flag": "--export-country-gpkg",
       "label": "Export Per-Country 1 km GeoPackages",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Opt-in export of heavy per-country 1 km GeoPackage files alongside unified EU COGs and Parquets ('0' = disabled by default).",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "EXPORT_COUNTRY_1KM_MULTIBAND_COG",
@@ -247,9 +326,17 @@
       "category": "outputs",
       "cli_flag": "--export-country-1km-multiband-cog",
       "label": "Export Per-Country 1 km Multiband COGs",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Opt-in export of per-country multi-band 1 km COGs in stages 12/p12 (superseded by unified EU COGs in stages 13/p13; '0' = disabled by default).",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "EXPORT_COUNTRY_100M_PARQUET",
@@ -261,9 +348,17 @@
       "category": "outputs",
       "cli_flag": "--export-country-100m-parquet",
       "label": "Export Per-Country 100 m Parquets",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Opt-in export of heavy per-country 100 m pixel Parquet files in stages 12/p12 ('0' = disabled by default; EU 100 m COGs are still exported).",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "EXPORT_CROPLAND_100M_PER_CROP",
@@ -275,9 +370,15 @@
       "category": "outputs",
       "cli_flag": "--export-cropland-100m-per-crop",
       "label": "Export Cropland 100 m Per-Crop Stacks",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Opt-in export of full 100 m pixel x crop x management Parquets and per-crop COGs in stage 12 ('0' = summary 6-band 100 m COG only).",
-      "tasks": ["cropland", "all"]
+      "tasks": [
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "GLOBIOM_TARGETS",
@@ -289,9 +390,15 @@
       "category": "scope",
       "cli_flag": "--globiom-targets",
       "label": "Use Legacy GLOBIOM Targets",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Use legacy GLOBIOM crop area/production targets instead of FAOSTAT/AQUASTAT year-matched statistical targets ('0' = FAOSTAT/AQUASTAT).",
-      "tasks": ["cropland", "all"]
+      "tasks": [
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "OUTPUT_RESOLUTION",
@@ -303,9 +410,18 @@
       "category": "outputs",
       "cli_flag": "--output-resolution",
       "label": "Spatial Output Resolution",
-      "enum": ["1km", "100m", "both"],
+      "enum": [
+        "1km",
+        "100m",
+        "both"
+      ],
       "desc": "Output spatial resolution for unified Europe-wide single-band per-indicator COGs and Parquets ('1km' default, '100m', or 'both').",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "KEEP_INTERMEDIATES",
@@ -317,9 +433,17 @@
       "category": "outputs",
       "cli_flag": "--keep-intermediates",
       "label": "Keep Per-Country & RDS Intermediates",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Keep per-country .rds bundles, country_res/ intermediates, and duplicate .rds copies of .parquet tables after EU aggregation & reporting finish ('0' = prune to TIFFs + Parquets + summaries only; forced kept when SKIP_EXISTING='1').",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "SKIP_EXISTING",
@@ -331,9 +455,17 @@
       "category": "execution",
       "cli_flag": "--skip-existing",
       "label": "Skip Completed Country Outputs",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "Set to '1' to resume an interrupted run by skipping countries whose atomic RDS file already exists in output/<RESULT_TAG>/.",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "FORCE_PREP",
@@ -346,7 +478,12 @@
       "cli_flag": "--force-prep",
       "label": "Force Re-preparation Steps",
       "desc": "Optional comma-separated preparation step names to re-run even if outputs exist (e.g. 'epic_grass,faostat_accounts,eurostat_priors'). Leave empty to reuse prepared inputs.",
-      "tasks": ["trial", "pasture", "cropland", "all"]
+      "tasks": [
+        "trial",
+        "pasture",
+        "cropland",
+        "all"
+      ]
     },
     {
       "name": "NCORES",
@@ -373,7 +510,10 @@
       "category": "execution",
       "cli_flag": "--trial",
       "label": "Trial Verification Mode",
-      "enum": ["0", "1"],
+      "enum": [
+        "0",
+        "1"
+      ],
       "desc": "When '1' (or when TASK='trial'), scopes run to YEARS='2018' and COUNTRIES='AT,NL,ES' (if COUNTRIES is 'all') across pasture, cropland, or all for fast end-to-end verification.",
       "tasks": []
     }
